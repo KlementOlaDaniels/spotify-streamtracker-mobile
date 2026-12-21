@@ -145,6 +145,40 @@ describe("Spotify API proxy integration",()=>{
    expect(seen.sort()).toEqual(["Bearer account-one-access","Bearer account-two-access"].sort());
   }finally{vi.unstubAllGlobals()}
  });
+ it("releases the refresh lease after a temporary Spotify token-endpoint failure",async()=>{
+  const account=await seed({expiresIn:-60,returnDetails:true});
+  const before=await env.DB.prepare("SELECT refresh_token_ciphertext,refresh_token_nonce FROM spotify_connections WHERE user_id=?").bind(account.userId).first();
+  vi.stubGlobal("fetch",vi.fn(async url=>{
+   if(String(url)==="https://accounts.spotify.com/api/token")return new Response("temporarily unavailable",{status:503});
+   throw new Error("Spotify API should not be called after refresh failure");
+  }));
+  try{
+   const response=await call("/spotify/me",{token:account.session});
+   expect(response.status).toBe(503);
+   const after=await env.DB.prepare("SELECT refresh_token_ciphertext,refresh_token_nonce,refresh_lease_until,refresh_lease_token,disconnected_at FROM spotify_connections WHERE user_id=?").bind(account.userId).first();
+   expect(after.refresh_token_ciphertext).toBe(before.refresh_token_ciphertext);
+   expect(after.refresh_token_nonce).toBe(before.refresh_token_nonce);
+   expect(after.refresh_lease_until).toBeNull();
+   expect(after.refresh_lease_token).toBeNull();
+   expect(after.disconnected_at).toBeNull();
+  }finally{vi.unstubAllGlobals()}
+ });
+ it("revokes sessions and marks the connection disconnected after invalid_grant",async()=>{
+  const account=await seed({expiresIn:-60,returnDetails:true});
+  vi.stubGlobal("fetch",vi.fn(async url=>{
+   if(String(url)==="https://accounts.spotify.com/api/token")return Response.json({error:"invalid_grant"},{status:400});
+   throw new Error("Spotify API should not be called after invalid_grant");
+  }));
+  try{
+   const response=await call("/spotify/me",{token:account.session});
+   expect(response.status).toBe(401);
+   expect((await call("/auth/me",{token:account.session})).status).toBe(401);
+   const state=await env.DB.prepare("SELECT disconnected_at,refresh_lease_until,refresh_lease_token FROM spotify_connections WHERE user_id=?").bind(account.userId).first();
+   expect(state.disconnected_at).not.toBeNull();
+   expect(state.refresh_lease_until).toBeNull();
+   expect(state.refresh_lease_token).toBeNull();
+  }finally{vi.unstubAllGlobals()}
+ });
  it("rejects unauthenticated proxy access",async()=>{
   expect((await call("/spotify/me")).status).toBe(401);
  });

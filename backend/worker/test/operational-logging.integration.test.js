@@ -37,7 +37,7 @@ describe("operational event redaction", () => {
     vi.spyOn(console, "log").mockImplementation(value => lines.push(String(value)));
 
     await exports.default.scheduled({ scheduledTime: Date.now() }, {
-      ...env,
+      DB: env.DB,
       TOKEN_ENCRYPTION_KEY: sentinel,
       SPOTIFY_CLIENT_SECRET: sentinel
     }, {});

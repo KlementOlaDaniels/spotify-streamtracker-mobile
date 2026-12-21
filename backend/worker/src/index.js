@@ -242,10 +242,7 @@ async function callback(request, env) {
     return callbackError("Spotify identity verification failed", 502);
   }
 
-  const existingUser = await env.DB.prepare(
-    "SELECT user_id FROM users WHERE spotify_user_id=? LIMIT 1"
-  ).bind(me.id).first();
-  const userId = existingUser?.user_id || crypto.randomUUID();
+  const userId = crypto.randomUUID();
   const connectionId = crypto.randomUUID();
   const sessionId = crypto.randomUUID();
   const sessionToken = randomToken(32);
@@ -268,7 +265,8 @@ async function callback(request, env) {
       (connection_id,user_id,spotify_user_id,access_token_ciphertext,access_token_nonce,
        refresh_token_ciphertext,refresh_token_nonce,encryption_key_version,scopes,
        access_expires_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?)
+      SELECT ?,user_id,?,?,?,?,?,?,?,?,?
+      FROM users WHERE spotify_user_id=?
       ON CONFLICT(user_id) DO UPDATE SET
         connection_id=excluded.connection_id,
         spotify_user_id=excluded.spotify_user_id,
@@ -283,24 +281,24 @@ async function callback(request, env) {
         disconnected_at=NULL,
         updated_at=excluded.updated_at`)
       .bind(
-        connectionId, userId, me.id,
+        connectionId, me.id,
         access.ciphertext, access.nonce,
         refresh.ciphertext, refresh.nonce,
         env.ENCRYPTION_KEY_VERSION || "v1",
         tokens.scope || "",
         completedAt + (tokens.expires_in || 3600),
-        completedAt
+        completedAt, me.id
       ),
 
     env.DB.prepare(`INSERT INTO sessions
       (session_id,session_token_hash,user_id,connection_generation,expires_at,created_at,last_seen_at)
-      SELECT ?,?,?,generation,?,?,?
+      SELECT ?,?,user_id,generation,?,?,?
       FROM spotify_connections
-      WHERE user_id=? AND connection_id=?`)
+      WHERE connection_id=? AND spotify_user_id=? AND disconnected_at IS NULL`)
       .bind(
-        sessionId, sessionHash, userId,
+        sessionId, sessionHash,
         completedAt + SESSION_SECONDS, completedAt, completedAt,
-        userId, connectionId
+        connectionId, me.id
       )
   ]);
 

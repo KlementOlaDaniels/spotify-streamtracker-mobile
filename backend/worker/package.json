@@ -6,7 +6,7 @@
     "test:watch": "vitest"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "^1.0.0",
+    "@cloudflare/vitest-plugin": "1.13.0",
     "vitest": "^4.1.0"
   }
 }

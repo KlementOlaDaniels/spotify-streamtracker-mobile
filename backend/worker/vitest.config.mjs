@@ -26,7 +26,7 @@ export default defineConfig({
     })
   ],
   test: {
-    include: ["test/**/*.integration.test.js"],
+    include: ["test/**/*.integration.test.js", "test/frontend-session-migration.test.js"],
     setupFiles: ["./test/apply-migrations.js"],
     testTimeout: 15000,
     hookTimeout: 15000

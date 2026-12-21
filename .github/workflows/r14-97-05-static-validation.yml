@@ -92,6 +92,12 @@ jobs:
               "shared redirect URI in authorization": "redirect_uri:redirectUri" in s,
               "shared redirect URI in token exchange": "redirect_uri:redirectUri,code_verifier:verifier" in s,
               "PKCE S256": "code_challenge_method:'S256'" in s,
+              "cryptographically derived PKCE challenge": "b64url(await sha256(verifier))" in s,
+              "random verifier and CSRF state": "verifier=randomString(48)" in s and "csrf=randomString(16)" in s,
+              "temporary PKCE values stored in session storage": "sessionStorage.setItem('sst_verifier',verifier)" in s and "sessionStorage.setItem('sst_state',csrf)" in s,
+              "callback validates returned state": "returnedState!==sessionStorage.getItem('sst_state')" in s,
+              "callback enforces 10-minute expiry": "Date.now()-authStarted>600000" in s,
+              "callback clears temporary PKCE values": "sessionStorage.removeItem('sst_verifier')" in s and "sessionStorage.removeItem('sst_state')" in s,
               "no embedded client secret": "client_secret" not in s.lower(),
           }
           for name, ok in checks.items():

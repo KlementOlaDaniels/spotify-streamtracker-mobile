@@ -136,6 +136,54 @@ describe("Spotify OAuth callback integration", () => {
   });
 
 
+
+  it("consumes a single OAuth transaction only once under concurrent callbacks", async () => {
+    const tx = await createTransaction();
+    let tokenCalls = 0;
+    vi.stubGlobal("fetch", vi.fn(async url => {
+      if (String(url) === "https://accounts.spotify.com/api/token") {
+        tokenCalls++;
+        await new Promise(resolve => setTimeout(resolve, 40));
+        return Response.json({
+          access_token: "single-use-access-token",
+          refresh_token: "single-use-refresh-token",
+          expires_in: 3600,
+          scope: "user-read-private"
+        });
+      }
+      if (String(url) === "https://api.spotify.com/v1/me") {
+        return Response.json({ id: "oauth-single-use-user", display_name: "Single Use User" });
+      }
+      throw new Error("Unexpected outbound URL: " + url);
+    }));
+
+    try {
+      const responses = await Promise.all([
+        exports.default.fetch(callbackRequest(tx), env),
+        exports.default.fetch(callbackRequest(tx), env)
+      ]);
+      expect(responses.map(response => response.status).sort()).toEqual([302, 400]);
+      expect(tokenCalls).toBe(1);
+
+      const user = await env.DB.prepare(
+        "SELECT user_id FROM users WHERE spotify_user_id=?"
+      ).bind("oauth-single-use-user").first();
+      expect(user).toBeTruthy();
+
+      const sessions = await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM sessions WHERE user_id=?"
+      ).bind(user.user_id).first();
+      expect(sessions.count).toBe(1);
+
+      const transaction = await env.DB.prepare(
+        "SELECT consumed_at FROM oauth_transactions WHERE transaction_id=?"
+      ).bind(tx.transactionId).first();
+      expect(transaction.consumed_at).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("reconnects an existing Spotify identity, invalidates its old sessions and preserves other accounts", async () => {
     const spotifyId = "oauth-reconnect-user";
     const userId = "oauth-reconnect-internal-user";

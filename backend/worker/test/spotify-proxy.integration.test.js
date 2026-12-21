@@ -213,6 +213,39 @@ describe("Spotify API proxy integration",()=>{
    expect(after.disconnected_at).toBeNull();
   }finally{vi.unstubAllGlobals()}
  });
+ it("recovers on a later request after a temporary refresh failure",async()=>{
+  const account=await seed({expiresIn:-60,returnDetails:true});
+  let refreshCalls=0;
+  const spy=vi.fn(async(url,options)=>{
+   const target=String(url);
+   if(target==="https://accounts.spotify.com/api/token"){
+    refreshCalls++;
+    if(refreshCalls===1)return new Response("temporarily unavailable",{status:503});
+    return Response.json({access_token:"proxy-recovered-access",refresh_token:"proxy-recovered-refresh",expires_in:3600,scope:"user-read-private"});
+   }
+   if(target==="https://api.spotify.com/v1/me"){
+    expect(options.headers.Authorization).toBe("Bearer proxy-recovered-access");
+    return Response.json({id:"spotify-recovered-after-refresh-failure"});
+   }
+   throw new Error("Unexpected upstream URL: "+target);
+  });
+  vi.stubGlobal("fetch",spy);
+  try{
+   const failed=await call("/spotify/me",{token:account.session});
+   expect(failed.status).toBe(503);
+   expect((await call("/auth/me",{token:account.session})).status).toBe(200);
+   const recovered=await call("/spotify/me",{token:account.session});
+   expect(recovered.status).toBe(200);
+   expect(await recovered.json()).toEqual({id:"spotify-recovered-after-refresh-failure"});
+   expect(refreshCalls).toBe(2);
+   expect((await call("/auth/me",{token:account.session})).status).toBe(200);
+   const state=await env.DB.prepare("SELECT refresh_lease_until,refresh_lease_token,disconnected_at,access_expires_at FROM spotify_connections WHERE user_id=?").bind(account.userId).first();
+   expect(state.refresh_lease_until).toBeNull();
+   expect(state.refresh_lease_token).toBeNull();
+   expect(state.disconnected_at).toBeNull();
+   expect(state.access_expires_at).toBeGreaterThan(Math.floor(Date.now()/1000));
+  }finally{vi.unstubAllGlobals()}
+ });
  it("does not revoke a newly reconnected session when an old refresh returns invalid_grant",async()=>{
   const account=await seed({expiresIn:-60,returnDetails:true});
   let releaseRefresh;

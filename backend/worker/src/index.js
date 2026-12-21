@@ -126,6 +126,13 @@ async function beginOAuth(request, env) {
   if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_REDIRECT_URI || !env.ALLOWED_ORIGINS) {
     return json({ error: "OAuth configuration is incomplete" }, 503);
   }
+  // Fail before creating a transaction when token encryption is unavailable.
+  // This is a configuration failure, not an unexpected server exception.
+  try {
+    await encryptionKey(env);
+  } catch (_) {
+    return json({ error: "OAuth encryption is not configured correctly" }, 503);
+  }
 
   const state = randomToken(32);
   const verifier = randomToken(48);

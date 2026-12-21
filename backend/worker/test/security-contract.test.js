@@ -5,6 +5,9 @@ const migration = fs.readFileSync("backend/migrations/0003_phase1_oauth_browser_
 const adminMigration = fs.readFileSync("backend/migrations/0002_phase1_main_admin_allowlist.sql", "utf8");
 
 const checks = [
+  ["Encryption key is required at runtime", /if \(!env\.TOKEN_ENCRYPTION_KEY\) throw new Error\("TOKEN_ENCRYPTION_KEY is not configured"\)/],
+  ["Encryption key must decode to exactly 32 bytes", /raw\.byteLength !== 32/],
+  ["Token encryption uses AES-GCM with a non-exportable key", /importKey\("raw", raw, "AES-GCM", false, \["encrypt", "decrypt"\]\)/],
   ["OAuth creates an independent browser-binding nonce", /browserBinding\s*=\s*randomToken\(32\)/],
   ["OAuth stores only the browser-binding hash", /browser_binding_hash/],
   ["OAuth state lookup requires state, browser binding, unused status and expiry", /state_hash=\?\s+AND browser_binding_hash=\?\s+AND consumed_at IS NULL AND expires_at>\?/],

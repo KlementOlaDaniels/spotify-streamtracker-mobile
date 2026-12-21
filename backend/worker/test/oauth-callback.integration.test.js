@@ -64,6 +64,23 @@ function callbackRequest({ state, binding }) {
 }
 
 describe("Spotify OAuth callback integration", () => {
+  it.each([
+    ["missing", ""],
+    ["malformed", "not-a-valid-32-byte-key"]
+  ])("rejects %s encryption configuration before creating an OAuth transaction", async (_label, key) => {
+    const before = await env.DB.prepare("SELECT COUNT(*) AS count FROM oauth_transactions").first();
+    const response = await exports.default.fetch(new Request("https://worker.test/oauth/start", {
+      headers: { Origin: ORIGIN }
+    }), { ...env, TOKEN_ENCRYPTION_KEY: key });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      error: "OAuth encryption is not configured correctly"
+    });
+    const after = await env.DB.prepare("SELECT COUNT(*) AS count FROM oauth_transactions").first();
+    expect(after.count).toBe(before.count);
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
   it("exchanges the code, verifies Spotify identity, encrypts tokens and creates a usable session", async () => {
     const tx = await createTransaction();
     const calls = [];

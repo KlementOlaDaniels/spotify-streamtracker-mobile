@@ -117,6 +117,9 @@ jobs:
               "token storage failure clears partial credentials": "catch(storageError)" in s and "Spotify sign-in succeeded, but this browser could not save the session." in s,
               "callback clears temporary PKCE values": "sessionStorage.removeItem('sst_verifier')" in s and "sessionStorage.removeItem('sst_state')" in s,
               "no embedded client secret": "client_secret" not in s.lower(),
+          "no dynamic eval execution": "eval(" not in s and "new Function(" not in s,
+          "no externally loaded script tags": not __import__("re").search(r"<script\\b[^>]*\\bsrc\\s*=", s, __import__("re").I),
+          "no duplicate static HTML IDs": len(__import__("re").findall(r'\\bid\\s*=\\s*["\\x27]([^"\\x27]+)', s, __import__("re").I)) == len(set(__import__("re").findall(r'\\bid\\s*=\\s*["\\x27]([^"\\x27]+)', s, __import__("re").I))),
           }
           for name, ok in checks.items():
               print(("PASS" if ok else "FAIL") + " - " + name)

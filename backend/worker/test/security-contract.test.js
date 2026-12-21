@@ -20,6 +20,8 @@ const checks = [
   ["Migration is versioned as 3", /VALUES \(3,'phase1_oauth_browser_and_session_generation_binding'/]
 ];
 
+checks.push(["Main Admin allowlist uses the verified Spotify user ID", /31kpgwgqg83rifo0fa3mj4yj/]);
+
 for (const [label, pattern] of checks) {
   const target = label.startsWith("Migration") ? migration : worker;
   if (label === "No undefined cookieValue helper remains") {

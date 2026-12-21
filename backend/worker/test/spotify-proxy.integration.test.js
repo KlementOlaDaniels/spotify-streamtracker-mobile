@@ -76,6 +76,42 @@ describe("Spotify API proxy integration",()=>{
    expect(apiCalls).toBe(2);
   }finally{vi.unstubAllGlobals()}
  });
+ it("coalesces concurrent Spotify 401 recoveries without rotating the refresh token twice",async()=>{
+  const activeToken=await seed({expiresIn:3600});
+  let refreshCalls=0,apiCalls=0,initial401Count=0,releaseInitial;
+  const initialBarrier=new Promise(resolve=>{releaseInitial=resolve});
+  const spy=vi.fn(async(url,options)=>{
+   const target=String(url);
+   if(target==="https://api.spotify.com/v1/me"){
+    apiCalls++;
+    const auth=options.headers.Authorization;
+    if(auth==="Bearer proxy-access-token"){
+     initial401Count++;
+     if(initial401Count===2)releaseInitial();
+     await initialBarrier;
+     return new Response("{}",{status:401});
+    }
+    expect(auth).toBe("Bearer proxy-refreshed-access");
+    return Response.json({id:"spotify-refreshed-ok"});
+   }
+   if(target==="https://accounts.spotify.com/api/token"){
+    refreshCalls++;
+    await new Promise(resolve=>setTimeout(resolve,60));
+    return Response.json({access_token:"proxy-refreshed-access",refresh_token:"proxy-rotated-refresh",expires_in:3600});
+   }
+   throw new Error("Unexpected upstream URL: "+target);
+  });
+  vi.stubGlobal("fetch",spy);
+  try{
+   const responses=await Promise.all([
+    call("/spotify/me",{token:activeToken}),
+    call("/spotify/me",{token:activeToken})
+   ]);
+   expect(responses.map(r=>r.status)).toEqual([200,200]);
+   expect(refreshCalls).toBe(1);
+   expect(apiCalls).toBe(4);
+  }finally{vi.unstubAllGlobals()}
+ });
  it("rejects unauthenticated proxy access",async()=>{
   expect((await call("/spotify/me")).status).toBe(401);
  });

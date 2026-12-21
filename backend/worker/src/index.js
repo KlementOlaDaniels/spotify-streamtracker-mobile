@@ -336,7 +336,7 @@ async function refreshSpotifyConnection(env,p,observed,force=false){
  // persisted access token instead of rotating the refresh token a second time.
  if(!force&&observed.access_expires_at>now+REFRESH_SKEW_SECONDS)return {connection:observed};
  const leaseToken=randomToken(24);
- const claim=await env.DB.prepare("UPDATE spotify_connections SET refresh_lease_until=?,refresh_lease_token=? WHERE user_id=? AND connection_id=? AND generation=? AND disconnected_at IS NULL AND (refresh_lease_until IS NULL OR refresh_lease_until<?)").bind(now+REFRESH_LEASE_SECONDS,leaseToken,p.userId,observed.connection_id,observed.generation,now).run();
+ const claim=await env.DB.prepare("UPDATE spotify_connections SET refresh_lease_until=?,refresh_lease_token=? WHERE user_id=? AND connection_id=? AND generation=? AND access_token_ciphertext=? AND access_token_nonce=? AND disconnected_at IS NULL AND (refresh_lease_until IS NULL OR refresh_lease_until<?)").bind(now+REFRESH_LEASE_SECONDS,leaseToken,p.userId,observed.connection_id,observed.generation,observed.access_token_ciphertext,observed.access_token_nonce,now).run();
  if(!claim.meta?.changes){
   for(let i=0;i<8;i++){await new Promise(r=>setTimeout(r,150));const c=await loadConnection(env,p);if(!c)return {error:"reconnect",status:401};if(c.access_expires_at>Math.floor(Date.now()/1000)+30)return {connection:c}}
   return {error:"refresh_busy",status:503};

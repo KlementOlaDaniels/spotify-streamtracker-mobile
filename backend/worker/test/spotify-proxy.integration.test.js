@@ -60,7 +60,7 @@ describe("Spotify API proxy integration",()=>{
  it("forwards the frontend playlist add and reorder methods",async()=>{
   const requests=[];
   const spy=vi.fn(async(url,options)=>{
-   requests.push({url:String(url),method:options.method,body:options.body?JSON.parse(options.body):null});
+   requests.push({url:String(url),method:options.method,body:options.body?JSON.parse(new TextDecoder().decode(options.body)):null});
    return Response.json({snapshot_id:"next-snapshot"});
   });
   vi.stubGlobal("fetch",spy);

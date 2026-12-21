@@ -64,6 +64,17 @@ describe("local Worker + D1 identity/session integration", () => {
     });
   });
 
+  it("rejects logout requests from unapproved origins without revoking the session", async () => {
+    const response = await call("/auth/logout", {
+      method: "POST",
+      token: userAToken,
+      origin: "https://attacker.example"
+    });
+    expect(response.status).toBe(403);
+    const stillValid = await call("/auth/me", { token: userAToken });
+    expect(stillValid.status).toBe(200);
+  });
+
   it("applies all three real SQL migrations to local D1", async () => {
     const versions = await env.DB.prepare(
       "SELECT version FROM schema_migrations ORDER BY version"

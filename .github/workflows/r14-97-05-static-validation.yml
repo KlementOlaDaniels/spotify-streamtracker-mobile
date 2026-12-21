@@ -192,3 +192,11 @@ jobs:
         run: |
           node --check backend/worker/src/index.js
           node --test backend/worker/test/security-contract.test.js
+
+      - name: Install isolated Worker test dependencies
+        working-directory: backend/worker
+        run: npm install --no-audit --no-fund
+
+      - name: Run Worker and local D1 integration tests
+        working-directory: backend/worker
+        run: npm test

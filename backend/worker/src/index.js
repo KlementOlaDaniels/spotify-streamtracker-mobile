@@ -1,4 +1,5 @@
 const COOKIE = "__Host-st_session";
+const OAUTH_BINDING_COOKIE = "__Host-st_oauth";
 const SESSION_SECONDS = 60 * 60 * 24 * 14;
 const encoder = new TextEncoder();
 
@@ -29,18 +30,18 @@ async function encrypt(env, value, aad) {
   const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce, additionalData: encoder.encode(aad) }, key, encoder.encode(value));
   return { ciphertext: b64url(new Uint8Array(ciphertext)), nonce: b64url(nonce) };
 }
-function cookieValue(request) {
+function readCookie(request, name) {
   const header = request.headers.get("Cookie") || "";
   for (const part of header.split(";")) {
     const [k, ...v] = part.trim().split("=");
-    if (k === COOKIE) return v.join("=");
+    if (k === name) return v.join("=");
   }
   return null;
 }
 function cookieHeader(token, maxAge = SESSION_SECONDS) {
   return `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 }
-function clearCookie() { return `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`; }
+function clearCookie() { return `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`; }\nfunction oauthBindingCookie(token, maxAge = 600) { return `${OAUTH_BINDING_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`; }\nfunction clearOAuthBindingCookie() { return `${OAUTH_BINDING_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`; }
 function allowedOrigin(request, env) {
   const origin = request.headers.get("Origin");
   return !!origin && (env.ALLOWED_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean).includes(origin);
@@ -71,14 +72,14 @@ async function audit(env, actor, action, target, outcome, details = {}) {
 async function beginOAuth(request, env) {
   if (!allowedOrigin(request, env)) return json({ error: "Origin is not allowed" }, 403);
   if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_REDIRECT_URI || !env.ALLOWED_ORIGINS) return json({ error: "OAuth configuration is incomplete" }, 503);
-  const state = randomToken(32), verifier = randomToken(48), challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(verifier))));
+  const state = randomToken(32), verifier = randomToken(48), browserBinding = randomToken(32), challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(verifier))));
   const transactionId = crypto.randomUUID(), expiry = Math.floor(Date.now()/1000) + 600;
   const encrypted = await encrypt(env, verifier, `oauth:${transactionId}`);
   await env.DB.prepare(`INSERT INTO oauth_transactions(transaction_id,state_hash,pkce_verifier_ciphertext,pkce_verifier_nonce,encryption_key_version,redirect_uri,expires_at,created_at)
     VALUES(?,?,?,?,?,?,?,?)`).bind(transactionId, await sha256(state), encrypted.ciphertext, encrypted.nonce, env.ENCRYPTION_KEY_VERSION || "v1", env.SPOTIFY_REDIRECT_URI, expiry, Math.floor(Date.now()/1000)).run();
   const url = new URL("https://accounts.spotify.com/authorize");
   url.search = new URLSearchParams({ client_id: env.SPOTIFY_CLIENT_ID, response_type: "code", redirect_uri: env.SPOTIFY_REDIRECT_URI, code_challenge_method: "S256", code_challenge: challenge, state, scope: env.SPOTIFY_SCOPES || "user-read-private user-read-email" }).toString();
-  return json({ authorizationUrl: url.toString() }, 200, cors(request, env));
+  return json({ authorizationUrl: url.toString() }, 200, { ...cors(request, env), "set-cookie": oauthBindingCookie(browserBinding) });
 }
 async function callback(request, env) {
   const url = new URL(request.url), code = url.searchParams.get("code"), state = url.searchParams.get("state");
@@ -111,7 +112,7 @@ async function callback(request, env) {
       .bind(sessionId,await sha256(sessionToken),userId,now+SESSION_SECONDS,now,now)
   ]);
   const origin = (env.ALLOWED_ORIGINS || "").split(",").map(x=>x.trim()).find(Boolean);
-  return new Response(null,{status:302,headers:{Location:origin || "/", "Set-Cookie":cookieHeader(sessionToken)}});
+  return new Response(null,{status:302,headers:{Location:origin || "/", "Set-Cookie":cookieHeader(sessionToken), "Set-Cookie-2":clearOAuthBindingCookie()}});
 }
 export default {
  async fetch(request, env) {

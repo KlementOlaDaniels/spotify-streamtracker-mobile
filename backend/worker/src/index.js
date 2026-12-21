@@ -324,6 +324,7 @@ async function loadConnection(env,p){
  return env.DB.prepare("SELECT connection_id,spotify_user_id,access_token_ciphertext,access_token_nonce,refresh_token_ciphertext,refresh_token_nonce,encryption_key_version,scopes,access_expires_at,generation,refresh_lease_until,refresh_lease_token,disconnected_at FROM spotify_connections WHERE user_id=? AND spotify_user_id=? AND disconnected_at IS NULL LIMIT 1").bind(p.userId,p.spotifyUserId).first();
 }
 async function refreshSpotifyConnection(env,p,observed){
+ if(!env.SPOTIFY_CLIENT_ID)return {error:"configuration",status:503};
  const now=Math.floor(Date.now()/1000),leaseToken=randomToken(24);
  const claim=await env.DB.prepare("UPDATE spotify_connections SET refresh_lease_until=?,refresh_lease_token=? WHERE user_id=? AND connection_id=? AND generation=? AND disconnected_at IS NULL AND (refresh_lease_until IS NULL OR refresh_lease_until<?)").bind(now+REFRESH_LEASE_SECONDS,leaseToken,p.userId,observed.connection_id,observed.generation,now).run();
  if(!claim.meta?.changes){

@@ -78,7 +78,7 @@ describe("Spotify OAuth callback integration", () => {
 
     try {
       const response = await exports.default.fetch(callbackRequest(tx), env);
-      expect(response.status).toBe(302);
+      expect(response.status, await response.clone().text()).toBe(302);
       expect(response.headers.get("location")).toBe(ORIGIN);
       const setCookie = response.headers.get("set-cookie") || "";
       const sessionToken = setCookie.match(/__Host-st_session=([^;,]+)/)?.[1];

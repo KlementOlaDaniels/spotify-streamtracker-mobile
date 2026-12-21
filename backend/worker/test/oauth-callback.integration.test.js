@@ -69,16 +69,11 @@ describe("Spotify OAuth callback integration", () => {
     ["malformed", "not-a-valid-32-byte-key"]
   ])("rejects %s encryption configuration before creating an OAuth transaction", async (_label, key) => {
     const before = await env.DB.prepare("SELECT COUNT(*) AS count FROM oauth_transactions").first();
-    const originalKey = env.TOKEN_ENCRYPTION_KEY;
-    let response;
-    try {
-      env.TOKEN_ENCRYPTION_KEY = key;
-      response = await exports.default.fetch(new Request("https://worker.test/oauth/start", {
-        headers: { Origin: ORIGIN }
-      }), env);
-    } finally {
-      env.TOKEN_ENCRYPTION_KEY = originalKey;
-    }
+    const testEnv = Object.create(env);
+    Object.defineProperty(testEnv, "TOKEN_ENCRYPTION_KEY", { value: key });
+    const response = await exports.default.fetch(new Request("https://worker.test/oauth/start", {
+      headers: { Origin: ORIGIN }
+    }), testEnv);
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({
       error: "OAuth encryption is not configured correctly"

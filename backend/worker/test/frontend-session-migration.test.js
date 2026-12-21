@@ -31,13 +31,17 @@ describe("R14.97.09 frontend session migration",()=>{
   const end=appScript.indexOf("async function handleCallback()",start);
   const body=appScript.slice(start,end);
   const request=body.indexOf("await fetch(API_ORIGIN+'/auth/me'");
+  const unauthorized=body.indexOf("if(response.status===401)");
+  const unauthorizedCleanup=body.indexOf("localStorage.removeItem(k)",unauthorized);
   const unavailable=body.indexOf("if(!response.ok)");
   const parse=body.indexOf("const data=await response.json()");
-  const cleanup=body.indexOf("localStorage.removeItem(k)");
+  const successCleanup=body.indexOf("localStorage.removeItem(k)",parse);
   expect(request).toBeGreaterThanOrEqual(0);
-  expect(unavailable).toBeGreaterThan(request);
+  expect(unauthorized).toBeGreaterThan(request);
+  expect(unauthorizedCleanup).toBeGreaterThan(unauthorized);
+  expect(unavailable).toBeGreaterThan(unauthorizedCleanup);
   expect(parse).toBeGreaterThan(unavailable);
-  expect(cleanup).toBeGreaterThan(parse);
+  expect(successCleanup).toBeGreaterThan(parse);
  });
  it("retains local archive and tracking stores during normal session checks",()=>{
   expect(html).toContain("sst_recent_archive");

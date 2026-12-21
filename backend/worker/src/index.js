@@ -77,6 +77,7 @@ function cors(request, env) {
   return {
     "access-control-allow-origin": origin,
     "access-control-allow-credentials": "true",
+    "access-control-expose-headers": "retry-after",
     "vary": "Origin"
   };
 }

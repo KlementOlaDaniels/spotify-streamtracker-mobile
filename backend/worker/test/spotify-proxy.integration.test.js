@@ -31,6 +31,17 @@ function call(path,{method="GET",token,headers={ },body}={}){
 describe("Spotify API proxy integration",()=>{
  let token;
  beforeAll(async()=>{token=await seed()});
+ it("enforces credentialed CORS preflight for the configured frontend origin",async()=>{
+  const allowed=await exports.default.fetch(new Request("https://worker.test/spotify/me",{method:"OPTIONS",headers:{Origin:ORIGIN,"Access-Control-Request-Method":"GET","Access-Control-Request-Headers":"content-type"}}),env);
+  expect(allowed.status).toBe(204);
+  expect(allowed.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+  expect(allowed.headers.get("access-control-allow-credentials")).toBe("true");
+  expect(allowed.headers.get("access-control-allow-methods")).toContain("DELETE");
+  expect(allowed.headers.get("access-control-allow-headers")).toBe("content-type");
+  const denied=await exports.default.fetch(new Request("https://worker.test/spotify/me",{method:"OPTIONS",headers:{Origin:"https://attacker.example","Access-Control-Request-Method":"GET"}}),env);
+  expect(denied.status).toBe(403);
+  expect(denied.headers.get("access-control-allow-origin")).toBeNull();
+ });
  it("forwards an authenticated GET with the decrypted server-side token",async()=>{
   const spy=vi.fn(async(url,options)=>{expect(String(url)).toBe("https://api.spotify.com/v1/me");expect(options.headers.Authorization).toBe("Bearer proxy-access-token");return Response.json({id:"spotify-proxy-ok"})});
   vi.stubGlobal("fetch",spy);

@@ -213,6 +213,46 @@ describe("Spotify API proxy integration",()=>{
    expect(after.disconnected_at).toBeNull();
   }finally{vi.unstubAllGlobals()}
  });
+ it("does not revoke a newly reconnected session when an old refresh returns invalid_grant",async()=>{
+  const account=await seed({expiresIn:-60,returnDetails:true});
+  let releaseRefresh;
+  const refreshPending=new Promise(resolve=>{releaseRefresh=resolve});
+  let refreshStarted;
+  const started=new Promise(resolve=>{refreshStarted=resolve});
+  vi.stubGlobal("fetch",vi.fn(async url=>{
+   if(String(url)==="https://accounts.spotify.com/api/token"){
+    refreshStarted();
+    await refreshPending;
+    return Response.json({error:"invalid_grant"},{status:400});
+   }
+   throw new Error("Spotify API should not be called after invalid_grant");
+  }));
+  try{
+   const pending=call("/spotify/me",{token:account.session});
+   await started;
+   const now=Math.floor(Date.now()/1000);
+   const newConnectionId=crypto.randomUUID();
+   const access=await encrypt("new-connection-access","spotify:"+account.spotifyId+":"+newConnectionId+":access");
+   const refresh=await encrypt("new-connection-refresh","spotify:"+account.spotifyId+":"+newConnectionId+":refresh");
+   await env.DB.prepare("UPDATE spotify_connections SET connection_id=?,generation=generation+1,access_token_ciphertext=?,access_token_nonce=?,refresh_token_ciphertext=?,refresh_token_nonce=?,access_expires_at=?,refresh_lease_until=NULL,refresh_lease_token=NULL,updated_at=? WHERE user_id=?")
+    .bind(newConnectionId,access.ciphertext,access.nonce,refresh.ciphertext,refresh.nonce,now+3600,now,account.userId).run();
+   const newSession="reconnected-session-"+crypto.randomUUID();
+   await env.DB.prepare("INSERT INTO sessions(session_id,session_token_hash,user_id,connection_generation,expires_at,created_at,last_seen_at) SELECT ?,?,?,generation,?,?,? FROM spotify_connections WHERE user_id=?")
+    .bind(crypto.randomUUID(),await hash(newSession),account.userId,now+3600,now,now,account.userId).run();
+   releaseRefresh();
+   const response=await pending;
+   expect(response.status).toBe(401);
+   const connection=await env.DB.prepare("SELECT connection_id,generation,disconnected_at FROM spotify_connections WHERE user_id=?").bind(account.userId).first();
+   expect(connection).toMatchObject({connection_id:newConnectionId,generation:2,disconnected_at:null});
+   const sessions=await env.DB.prepare("SELECT revoked_at FROM sessions WHERE user_id=? AND connection_generation=2").bind(account.userId).all();
+   expect(sessions.results).toHaveLength(1);
+   expect(sessions.results[0].revoked_at).toBeNull();
+   expect((await call("/auth/me",{token:newSession})).status).toBe(200);
+  }finally{
+   releaseRefresh?.();
+   vi.unstubAllGlobals();
+  }
+ });
  it("revokes sessions and marks the connection disconnected after invalid_grant",async()=>{
   const account=await seed({expiresIn:-60,returnDetails:true});
   vi.stubGlobal("fetch",vi.fn(async url=>{

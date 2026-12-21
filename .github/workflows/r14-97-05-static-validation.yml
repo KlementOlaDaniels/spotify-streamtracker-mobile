@@ -72,11 +72,11 @@ jobs:
           ];
           for (const test of cases) {
             const context = {location:test.location};
-            vm.runInNewContext(block, context);
-            if (context.redirectUri !== test.expected) {
-              throw new Error(test.name + ': expected ' + test.expected + ', received ' + context.redirectUri);
+            const actual = vm.runInNewContext(block + '\\nredirectUri;', context);
+            if (actual !== test.expected) {
+              throw new Error(test.name + ': expected ' + test.expected + ', received ' + actual);
             }
-            console.log('PASS - ' + test.name + ' -> ' + context.redirectUri);
+            console.log('PASS - ' + test.name + ' -> ' + actual);
           }
           NODE
 

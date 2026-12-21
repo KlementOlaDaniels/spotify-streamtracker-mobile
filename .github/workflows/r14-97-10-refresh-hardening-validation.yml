@@ -17,8 +17,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: streamtracker-r14-97-10-refresh-hardening
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

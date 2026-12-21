@@ -23,7 +23,7 @@ const checks = [
 checks.push(["Main Admin allowlist uses the verified Spotify user ID", /31kpgwgqg83rifo0fa3mj4yj/]);
 
 for (const [label, pattern] of checks) {
-  const target = label.startsWith("Migration") ? migration : worker;
+  const target = label.startsWith("Migration") || label.startsWith("Main Admin") ? migration : worker;
   if (label === "No undefined cookieValue helper remains") {
     assert.doesNotMatch(target, pattern, label);
   } else {

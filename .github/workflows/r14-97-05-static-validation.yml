@@ -186,3 +186,9 @@ jobs:
           `;
           vm.runInNewContext(pure + tests);
           NODE
+
+      - name: Verify backend OAuth and session security contracts
+        shell: bash
+        run: |
+          node --check backend/worker/src/index.js
+          node --test backend/worker/test/security-contract.test.js

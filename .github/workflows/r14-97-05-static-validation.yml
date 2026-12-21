@@ -1,0 +1,74 @@
+name: R14.97.05 isolated static validation
+
+on:
+  push:
+    branches:
+      - streamtracker-r14-97-05-oauth-test
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out isolated test branch
+        uses: actions/checkout@v4
+        with:
+          ref: streamtracker-r14-97-05-oauth-test
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Extract and syntax-check inline JavaScript
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.inside = False
+                  self.current = []
+                  self.items = []
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() == "script":
+                      self.inside = True
+                      self.current = []
+              def handle_data(self, data):
+                  if self.inside:
+                      self.current.append(data)
+              def handle_endtag(self, tag):
+                  if tag.lower() == "script" and self.inside:
+                      self.items.append("".join(self.current))
+                      self.inside = False
+          source = Path("Spotify_StreamTracker_R14.97.05_Fixed_Public_OAuth_Callback_candidate_corrected (2).html")
+          parser = Scripts()
+          parser.feed(source.read_text(encoding="utf-8"))
+          if len(parser.items) != 1 or not parser.items[0].strip():
+              raise SystemExit(f"Expected one non-empty inline script; found {len(parser.items)}")
+          Path("/tmp/r14-97-05-inline.js").write_text(parser.items[0], encoding="utf-8")
+          print(f"Extracted {len(parser.items[0])} JavaScript characters")
+          PY
+          node --check /tmp/r14-97-05-inline.js
+      - name: Verify OAuth callback invariants
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          s = Path("Spotify_StreamTracker_R14.97.05_Fixed_Public_OAuth_Callback_candidate_corrected (2).html").read_text(encoding="utf-8")
+          checks = {
+              "registered public callback origin": "https://klementoladaniels.github.io" in s,
+              "registered application path": "const PUBLIC_APP_PATH='/spotify-streamtracker-mobile/'" in s,
+              "shared redirect URI in authorization": "redirect_uri:redirectUri" in s,
+              "shared redirect URI in token exchange": "redirect_uri:redirectUri,code_verifier:verifier" in s,
+              "PKCE S256": "code_challenge_method:'S256'" in s,
+              "no embedded client secret": "client_secret" not in s.lower(),
+          }
+          for name, ok in checks.items():
+              print(("PASS" if ok else "FAIL") + " - " + name)
+          if not all(checks.values()):
+              raise SystemExit(1)
+          PY

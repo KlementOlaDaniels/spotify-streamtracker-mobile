@@ -21,6 +21,9 @@ jobs:
           node-version: '22'
       - name: Check Worker JavaScript syntax
         run: node --check backend/worker/src/index.js
+      - name: Install Worker test dependencies
+        working-directory: backend/worker
+        run: npm install --no-audit --no-fund --package-lock=false --legacy-peer-deps
       - name: Check frontend session migration and script syntax
         working-directory: backend/worker
         run: npm test -- --run

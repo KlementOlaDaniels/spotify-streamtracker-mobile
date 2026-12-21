@@ -496,15 +496,38 @@ export default {
     }
 
     const requestId = crypto.randomUUID();
+    const observed = async (event, route, operation) => {
+      const startedAt = Date.now();
+      try {
+        const response = await operation();
+        operationalEvent(event, {
+          request_id: requestId,
+          route,
+          outcome: response.status < 400 ? "success" : response.status < 500 ? "denied" : "failure",
+          status: response.status,
+          duration_ms: Math.max(0, Date.now() - startedAt)
+        });
+        return response;
+      } catch (error) {
+        operationalEvent(event, {
+          request_id: requestId,
+          route,
+          outcome: "failure",
+          reason_code: "operation_failed",
+          duration_ms: Math.max(0, Date.now() - startedAt)
+        });
+        throw error;
+      }
+    };
     try {
       if (path === "/health" && request.method === "GET") {
         return json({ ok: true, service: "streamtracker-phase1-api", phase: "1" }, 200, headers);
       }
       if (path === "/oauth/start" && request.method === "GET") {
-        return beginOAuth(request, env);
+        return observed("oauth_start", path, () => beginOAuth(request, env));
       }
       if (path === "/oauth/callback" && request.method === "GET") {
-        return callback(request, env);
+        return observed("oauth_callback", path, () => callback(request, env));
       }
       if (path === "/auth/me" && request.method === "GET") {
         const p = await principal(request, env);
@@ -530,9 +553,11 @@ export default {
         return json({ ok: true }, 200, { ...headers, "set-cookie": clearCookie() });
       }
       if (path.startsWith("/spotify/")) {
-        const p = await principal(request, env);
-        if (!p) return json({ error: "Authentication required" }, 401, headers);
-        return spotifyProxy(request, env, p, url);
+        return observed("spotify_proxy", "/spotify/*", async () => {
+          const p = await principal(request, env);
+          if (!p) return json({ error: "Authentication required" }, 401, headers);
+          return spotifyProxy(request, env, p, url);
+        });
       }
       if (path === "/admin/status" && request.method === "GET") {
         const p = await principal(request, env);

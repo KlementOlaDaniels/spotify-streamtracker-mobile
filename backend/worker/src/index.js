@@ -4,6 +4,19 @@ const SESSION_SECONDS = 60 * 60 * 24 * 14;
 const OAUTH_SECONDS = 600;
 const encoder = new TextEncoder();
 
+function operationalEvent(event, fields = {}) {
+  const record = {
+    timestamp: new Date().toISOString(),
+    event,
+    ...fields
+  };
+  try {
+    console.log(JSON.stringify(record));
+  } catch (_) {
+    // Telemetry must never change request or scheduled-job outcomes.
+  }
+}
+
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -445,7 +458,23 @@ async function cleanupOAuthTransactions(env, now = Math.floor(Date.now() / 1000)
 
 export default {
   async scheduled(_controller, env, _ctx) {
-    await cleanupOAuthTransactions(env);
+    const startedAt = Date.now();
+    try {
+      const deleted = await cleanupOAuthTransactions(env);
+      operationalEvent("scheduled_oauth_cleanup", {
+        outcome: "success",
+        count: Math.max(0, Math.min(OAUTH_TRANSACTION_CLEANUP_BATCH_SIZE, deleted)),
+        batch_limit_reached: deleted >= OAUTH_TRANSACTION_CLEANUP_BATCH_SIZE,
+        duration_ms: Math.max(0, Date.now() - startedAt)
+      });
+    } catch (_) {
+      operationalEvent("scheduled_oauth_cleanup", {
+        outcome: "failure",
+        reason_code: "cleanup_failed",
+        duration_ms: Math.max(0, Date.now() - startedAt)
+      });
+      throw _;
+    }
   },
 
   async fetch(request, env) {
@@ -466,6 +495,7 @@ export default {
       });
     }
 
+    const requestId = crypto.randomUUID();
     try {
       if (path === "/health" && request.method === "GET") {
         return json({ ok: true, service: "streamtracker-phase1-api", phase: "1" }, 200, headers);
@@ -514,13 +544,24 @@ export default {
         return json({ authorized: true, role: "main_admin" }, 200, headers);
       }
       return json({ error: "Not found" }, 404, headers);
-    } catch (error) {
+    } catch (_) {
+      const route = path === "/oauth/start" || path === "/oauth/callback" ||
+        path === "/auth/me" || path === "/auth/logout" ||
+        path === "/admin/status" || path === "/health" ? path :
+        path.startsWith("/spotify/") ? "/spotify/*" : "other";
+      operationalEvent("worker_error", {
+        request_id: requestId,
+        route,
+        outcome: "failure",
+        status: 500,
+        reason_code: "unhandled_worker_error"
+      });
       const failureHeaders = path === "/oauth/callback"
         ? { ...headers, "set-cookie": clearOAuthBindingCookie() }
         : headers;
       return json({
         error: "Internal server error",
-        requestId: crypto.randomUUID()
+        requestId
       }, 500, failureHeaders);
     }
   }

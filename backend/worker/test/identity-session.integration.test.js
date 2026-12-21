@@ -118,6 +118,46 @@ describe("local Worker + D1 identity/session integration", () => {
     expect(connection.disconnected_at).toBeNull();
   });
 
+  it("rejects expired and explicitly revoked sessions", async () => {
+    const expiredToken = "expired-session-token";
+    const revokedToken = "revoked-session-token";
+    await seedIdentity({
+      userId: "local-expired-user",
+      spotifyId: "spotify-expired-user",
+      token: expiredToken
+    });
+    await seedIdentity({
+      userId: "local-revoked-user",
+      spotifyId: "spotify-revoked-user",
+      token: revokedToken
+    });
+    await env.DB.prepare("UPDATE sessions SET expires_at=? WHERE session_token_hash=?")
+      .bind(Math.floor(Date.now() / 1000) - 1, await hash(expiredToken)).run();
+    await env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE session_token_hash=?")
+      .bind(Math.floor(Date.now() / 1000), await hash(revokedToken)).run();
+    expect((await call("/auth/me", { token: expiredToken })).status).toBe(401);
+    expect((await call("/auth/me", { token: revokedToken })).status).toBe(401);
+  });
+
+  it("answers credentialed preflight only for an allowed origin", async () => {
+    const allowed = await exports.default.fetch(new Request("https://worker.test/auth/me", {
+      method: "OPTIONS",
+      headers: {
+        Origin: ORIGIN,
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type"
+      }
+    }), env);
+    expect(allowed.status).toBe(204);
+    expect(allowed.headers.get("access-control-allow-origin")).toBe(ORIGIN);
+    expect(allowed.headers.get("access-control-allow-credentials")).toBe("true");
+    const denied = await exports.default.fetch(new Request("https://worker.test/auth/me", {
+      method: "OPTIONS",
+      headers: { Origin: "https://attacker.example" }
+    }), env);
+    expect(denied.status).toBe(403);
+  });
+
   it("enforces the configured origin and credentialed CORS response", async () => {
     const allowed = await call("/auth/me", { token: userAToken });
     expect(allowed.headers.get("access-control-allow-origin")).toBe(ORIGIN);

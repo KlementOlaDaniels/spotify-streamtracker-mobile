@@ -1,0 +1,57 @@
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { env, exports } from "cloudflare:workers";
+
+const ORIGIN="https://tracker.example.test";
+const encoder=new TextEncoder();
+function b64url(bytes){let raw="";for(const b of bytes)raw+=String.fromCharCode(b);return btoa(raw).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");}
+async function hash(value){return b64url(new Uint8Array(await crypto.subtle.digest("SHA-256",encoder.encode(value))));}
+async function encrypt(value,aad){
+ const raw=Uint8Array.from(atob(env.TOKEN_ENCRYPTION_KEY),c=>c.charCodeAt(0));
+ const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt"]);
+ const nonce=crypto.getRandomValues(new Uint8Array(12));
+ const ciphertext=await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce,additionalData:encoder.encode(aad)},key,encoder.encode(value));
+ return {ciphertext:b64url(new Uint8Array(ciphertext)),nonce:b64url(nonce)};
+}
+async function seed(){
+ const userId="proxy-user-"+crypto.randomUUID(),spotifyId="proxy-spotify-"+crypto.randomUUID();
+ const connectionId=crypto.randomUUID(),session="proxy-session-"+crypto.randomUUID(),now=Math.floor(Date.now()/1000);
+ const access=await encrypt("proxy-access-token","spotify:"+spotifyId+":"+connectionId+":access");
+ const refresh=await encrypt("proxy-refresh-token","spotify:"+spotifyId+":"+connectionId+":refresh");
+ await env.DB.prepare("INSERT INTO users(user_id,spotify_user_id,spotify_display_name) VALUES(?,?,?)").bind(userId,spotifyId,"Proxy Test").run();
+ await env.DB.prepare("INSERT INTO spotify_connections(connection_id,user_id,spotify_user_id,access_token_ciphertext,access_token_nonce,refresh_token_ciphertext,refresh_token_nonce,encryption_key_version,scopes,access_expires_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
+ .bind(connectionId,userId,spotifyId,access.ciphertext,access.nonce,refresh.ciphertext,refresh.nonce,"test-v1","user-read-private playlist-modify-private",now+3600,now).run();
+ await env.DB.prepare("INSERT INTO sessions(session_id,session_token_hash,user_id,connection_generation,expires_at,created_at,last_seen_at) SELECT ?,?,?,generation,?,?,? FROM spotify_connections WHERE user_id=?")
+ .bind(crypto.randomUUID(),await hash(session),userId,now+3600,now,now,userId).run();
+ return session;
+}
+function call(path,{method="GET",token,headers={ },body}={}){
+ const h=new Headers({Origin:ORIGIN,...headers});if(token)h.set("Cookie","__Host-st_session="+token);
+ return exports.default.fetch(new Request("https://worker.test"+path,{method,headers:h,body}),env);
+}
+describe("Spotify API proxy integration",()=>{
+ let token;
+ beforeAll(async()=>{token=await seed()});
+ it("forwards an authenticated GET with the decrypted server-side token",async()=>{
+  const spy=vi.fn(async(url,options)=>{expect(String(url)).toBe("https://api.spotify.com/v1/me");expect(options.headers.Authorization).toBe("Bearer proxy-access-token");return Response.json({id:"spotify-proxy-ok"})});
+  vi.stubGlobal("fetch",spy);
+  try{const r=await call("/spotify/me",{token});expect(r.status).toBe(200);expect(await r.json()).toEqual({id:"spotify-proxy-ok"});expect(r.headers.get("cache-control")).toBe("no-store");}finally{vi.unstubAllGlobals()}
+ });
+ it("forwards playlist writes and preserves Spotify 204 responses",async()=>{
+  const spy=vi.fn(async(url,options)=>{expect(String(url)).toBe("https://api.spotify.com/v1/playlists/abc123/items");expect(options.method).toBe("DELETE");expect(options.headers.Authorization).toBe("Bearer proxy-access-token");return new Response(null,{status:204,headers:{"Retry-After":"3"}})});
+  vi.stubGlobal("fetch",spy);
+  try{const r=await call("/spotify/playlists/abc123/items",{method:"DELETE",token,headers:{"Content-Type":"application/json"},body:JSON.stringify({items:[{uri:"spotify:track:abc"}]})});expect(r.status).toBe(204);expect(r.headers.get("retry-after")).toBe("3");expect(await r.text()).toBe("");}finally{vi.unstubAllGlobals()}
+ });
+ it("rejects unapproved routes, traversal, methods and caller Authorization",async()=>{
+  expect((await call("/spotify/me/following",{token})).status).toBe(404);
+  expect((await call("/spotify/me%2fplaylists",{token})).status).toBe(400);
+  expect((await call("/spotify/playlists/abc123/items",{method:"PATCH",token})).status).toBe(404);
+  expect((await call("/spotify/me",{token,headers:{Authorization:"Bearer attacker"}})).status).toBe(400);
+ });
+ it("rejects unauthenticated proxy access",async()=>{
+  expect((await call("/spotify/me")).status).toBe(401);
+ });
+ it("rejects invalid content type and oversized declared write body",async()=>{
+  expect((await call("/spotify/playlists/abc123/items",{method:"POST",token,body:"{}",headers:{"Content-Type":"text/plain"}})).status).toBe(415);
+  expect((await call("/spotify/playlists/abc123/items",{method:"POST",token,body:"{}",headers:{"Content-Type":"application/json","Content-Length":"2000000"}})).status).toBe(413);
+ });
+});

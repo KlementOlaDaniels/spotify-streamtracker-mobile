@@ -50,7 +50,7 @@ describe("Spotify API proxy integration",()=>{
  it("forwards playlist writes and preserves Spotify 204 responses",async()=>{
   const spy=vi.fn(async(url,options)=>{expect(String(url)).toBe("https://api.spotify.com/v1/playlists/abc123/items");expect(options.method).toBe("DELETE");expect(options.headers.Authorization).toBe("Bearer proxy-access-token");return new Response(null,{status:204,headers:{"Retry-After":"3"}})});
   vi.stubGlobal("fetch",spy);
-  try{const r=await call("/spotify/playlists/abc123/items",{method:"DELETE",token,headers:{"Content-Type":"application/json"},body:JSON.stringify({items:[{uri:"spotify:track:abc"}]})});expect(r.status).toBe(204);expect(r.headers.get("retry-after")).toBe("3");expect(await r.text()).toBe("");}finally{vi.unstubAllGlobals()}
+  try{const r=await call("/spotify/playlists/abc123/items",{method:"DELETE",token,headers:{"Content-Type":"application/json"},body:JSON.stringify({items:[{uri:"spotify:track:abc"}]})});expect(r.status).toBe(204);expect(r.headers.get("retry-after")).toBe("3");expect(r.headers.get("access-control-expose-headers")).toContain("retry-after");expect(await r.text()).toBe("");}finally{vi.unstubAllGlobals()}
  });
  it("allows the frontend playlist detail and track-list read routes",async()=>{
   const spy=vi.fn(async(url,options)=>{

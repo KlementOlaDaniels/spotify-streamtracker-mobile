@@ -55,8 +55,11 @@ async function principal(request, env) {
   if (!raw) return null;
   const hash = await sha256(raw), now = Math.floor(Date.now() / 1000);
   const row = await env.DB.prepare(`SELECT s.session_id,s.user_id,u.spotify_user_id,u.spotify_display_name
-    FROM sessions s JOIN users u ON u.user_id=s.user_id
-    WHERE s.session_token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.disabled_at IS NULL LIMIT 1`).bind(hash, now).first();
+    FROM sessions s
+    JOIN users u ON u.user_id=s.user_id
+    JOIN spotify_connections c ON c.user_id=u.user_id AND c.spotify_user_id=u.spotify_user_id
+    WHERE s.session_token_hash=? AND s.revoked_at IS NULL AND s.expires_at>?
+      AND u.disabled_at IS NULL AND c.disconnected_at IS NULL LIMIT 1`).bind(hash, now).first();
   if (!row) return null;
   const admin = await env.DB.prepare("SELECT 1 AS ok FROM admin_allowlist WHERE spotify_user_id=? AND role='main_admin'").bind(row.spotify_user_id).first();
   return { userId: row.user_id, spotifyUserId: row.spotify_user_id, displayName: row.spotify_display_name, isAdmin: !!admin, sessionId: row.session_id };

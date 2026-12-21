@@ -453,6 +453,7 @@ export default {
           : json({ authenticated: false }, 401, headers);
       }
       if (path === "/auth/logout" && request.method === "POST") {
+        if (!allowedOrigin(request, env)) return json({ error: "Origin is not allowed" }, 403);
         const p = await principal(request, env);
         if (p) {
           const now = Math.floor(Date.now() / 1000);

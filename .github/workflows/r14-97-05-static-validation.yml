@@ -113,6 +113,7 @@ jobs:
               "temporary PKCE values stored in session storage": "sessionStorage.setItem('sst_verifier',verifier)" in s and "sessionStorage.setItem('sst_state',csrf)" in s,
               "callback validates returned state": "returnedState!==sessionStorage.getItem('sst_state')" in s,
               "callback enforces 10-minute expiry": "Date.now()-authStarted>600000" in s,
+              "session is activated only after token metadata persistence": s.index("localStorage.setItem('sst_token_type'") < s.index("state.token=data.access_token;", s.index("async function handleCallback")),
               "callback clears temporary PKCE values": "sessionStorage.removeItem('sst_verifier')" in s and "sessionStorage.removeItem('sst_state')" in s,
               "no embedded client secret": "client_secret" not in s.lower(),
           }

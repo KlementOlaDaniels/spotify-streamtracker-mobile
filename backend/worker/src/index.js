@@ -66,6 +66,7 @@ async function audit(env, actor, action, target, outcome, details = {}) {
     .bind(crypto.randomUUID(), actor || null, action, target || null, outcome, JSON.stringify(details), Math.floor(Date.now()/1000)).run();
 }
 async function beginOAuth(request, env) {
+  if (!allowedOrigin(request, env)) return json({ error: "Origin is not allowed" }, 403);
   if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_REDIRECT_URI || !env.ALLOWED_ORIGINS) return json({ error: "OAuth configuration is incomplete" }, 503);
   const state = randomToken(32), verifier = randomToken(48), challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(verifier))));
   const transactionId = crypto.randomUUID(), expiry = Math.floor(Date.now()/1000) + 600;
@@ -74,7 +75,7 @@ async function beginOAuth(request, env) {
     VALUES(?,?,?,?,?,?,?,?)`).bind(transactionId, await sha256(state), encrypted.ciphertext, encrypted.nonce, env.ENCRYPTION_KEY_VERSION || "v1", env.SPOTIFY_REDIRECT_URI, expiry, Math.floor(Date.now()/1000)).run();
   const url = new URL("https://accounts.spotify.com/authorize");
   url.search = new URLSearchParams({ client_id: env.SPOTIFY_CLIENT_ID, response_type: "code", redirect_uri: env.SPOTIFY_REDIRECT_URI, code_challenge_method: "S256", code_challenge: challenge, state, scope: env.SPOTIFY_SCOPES || "user-read-private user-read-email" }).toString();
-  return json({ authorizationUrl: url.toString() });
+  return json({ authorizationUrl: url.toString() }, 200, cors(request, env));
 }
 async function callback(request, env) {
   const url = new URL(request.url), code = url.searchParams.get("code"), state = url.searchParams.get("state");
@@ -129,7 +130,7 @@ export default {
     const p = await principal(request,env);
     if (p) {
       await env.DB.batch([
-       env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE session_id=?").bind(Math.floor(Date.now()/1000),p.sessionId),
+       env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL").bind(Math.floor(Date.now()/1000),p.userId),
        env.DB.prepare("UPDATE spotify_connections SET generation=generation+1,disconnected_at=?,updated_at=? WHERE user_id=?").bind(Math.floor(Date.now()/1000),Math.floor(Date.now()/1000),p.userId)
       ]);
       await audit(env,p.userId,"logout",p.userId,"success");

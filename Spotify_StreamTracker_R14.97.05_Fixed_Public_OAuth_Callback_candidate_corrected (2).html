@@ -767,7 +767,7 @@ header{margin:0 0 7px!important;padding:2px 0!important}
 <details class="settings" id="spotifyConnectionSettingsPanel">
  <summary>Advanced connection settings &amp; diagnostics</summary>
  <p>Ordinary users should use the main <strong>Connect Spotify</strong> button and do not need to enter a Client ID. The application uses its shared Spotify connection. These optional developer settings are retained for Main Admin troubleshooting and advanced configurations. The callback shown below is generated automatically.</p>
- <div class="field"><input id="clientId" placeholder="Optional advanced Spotify Client ID" autocomplete="off"><button class="btn" id="saveClient">Save advanced ID</button></div>
+ <p class="muted">Spotify application credentials and OAuth configuration are managed securely by the StreamTracker backend. No Client Secret or access token is entered or stored in this browser.</p>
  <div class="field"><small>Redirect URI: <code id="redirectUri"></code></small><button class="btn" id="copyRedirectUriBtn" type="button">Copy redirect URI</button></div><div id="oauthSetupStatus" class="diagnostics-result" aria-live="polite"><small>Shared application connection is used for ordinary sign-in. Advanced callback information is shown here for Main Admin use.</small></div>
  <div class="field"><button class="btn" id="runDiagnosticsBtn" type="button">Run readiness check</button><button class="btn" id="exportDiagnosticsBtn" type="button" disabled>Export check report</button></div>
  <div id="diagnosticsResult" class="diagnostics-result" role="status" aria-live="polite"><small>Readiness checks help identify hosting and browser requirements before Spotify sign-in.</small></div>
@@ -1674,7 +1674,7 @@ function getSpotifyClientId(){
  const shared=String(SHARED_SPOTIFY_CLIENT_ID||'').trim();
  if(shared)return shared;
  // Optional advanced/developer fallback retained for compatibility.
- return String(localStorage.getItem('sst_client_id')||($('clientId')?.value||'')).trim();
+ return '';
 }
 const scopes='user-read-private user-top-read user-read-recently-played user-read-currently-playing playlist-read-private playlist-modify-public playlist-modify-private';
 const PLAYLIST_SCOPES=Object.freeze(['playlist-read-private','playlist-modify-public','playlist-modify-private']);
@@ -1738,7 +1738,7 @@ function scanLocalStorageIntegrity(){
  return Object.entries(state.storageIntegrityWarnings);
 }
 $('redirectUri').textContent=redirectUri;renderOAuthSetupChecklist();
-$('clientId').value=localStorage.getItem('sst_client_id')||'';
+
 try{
  const prior=readTrackingSessions();
  let changed=false;
@@ -2211,18 +2211,8 @@ function requestNowPlayingPermission(){
  notice('Spotify will reopen to grant the additional Currently Playing permission. Approve the request, then return to StreamTracker.');connect();
 }
 function updateConnection(){const on=!!state.token,accountName=String(state.profile?.display_name||'').trim(),connectionLabel=on?(accountName||'Spotify connected'):'Not connected';const hiddenPill=$('connectionPill'),visiblePill=$('connectionStatusDisplay'),accountDisplay=$('accountNameDisplay');if(hiddenPill)hiddenPill.textContent=connectionLabel;if(visiblePill)visiblePill.textContent=connectionLabel;if(accountDisplay){accountDisplay.textContent=accountName;accountDisplay.hidden=!on||!accountName;accountDisplay.title=accountName}$('syncBtn').disabled=!on;$('connectBtn').textContent=on?'Connected':'Connect Spotify';renderTrackerStatus();renderNowPlaying(state.token?(hasNowPlayingScope()?'Ready · Currently Playing permission available':'Permission required · grant access to monitor playback'):'Connect Spotify to check playback')}
-async function connect(extraScopes=[]){
- if(location.protocol==='file:'){notice('Spotify sign-in requires a registered HTTPS redirect address or a local web server (localhost). Open this HTML through a local server or publish it to an HTTPS address, then register that exact redirect URI in Spotify Developer settings.');document.querySelector('.settings').open=true;return}
- const clientId=getSpotifyClientId();if(!clientId){notice('Spotify connection is not configured yet. Please try again later or contact the app administrator.');return}
- if(!crypto.subtle){notice('Secure browser cryptography is unavailable. Open this page on HTTPS or localhost.');return}
- const verifier=randomString(48),challenge=b64url(await sha256(verifier)),csrf=randomString(16);
- try{sessionStorage.setItem('sst_verifier',verifier);sessionStorage.setItem('sst_state',csrf);sessionStorage.setItem('sst_auth_started_at',String(Date.now()));}
- catch(_){['sst_verifier','sst_state','sst_auth_started_at'].forEach(k=>{try{sessionStorage.removeItem(k)}catch(e){}});notice('Session storage is unavailable. Enable browser session storage for this site before connecting.');return;}
- const u=new URL('https://accounts.spotify.com/authorize');
- const requestedScopes=[...new Set([...scopes.split(/\s+/).filter(Boolean),...(Array.isArray(extraScopes)?extraScopes:[])])];
- u.search=new URLSearchParams({client_id:clientId,response_type:'code',redirect_uri:redirectUri,scope:requestedScopes.join(' '),state:csrf,code_challenge_method:'S256',code_challenge:challenge});
- location.href=u.toString();
-}
+// Spotify sign-in is initiated by the backend-managed connect() implementation below.
+
 function retryAfterMs(value,now=Date.now()){
  const raw=String(value||'').trim();
  if(!raw)return 60000;
@@ -2765,13 +2755,13 @@ function buildOAuthSetupChecklist(){
  const secureContext=!!(window.isSecureContext||(location.hostname==='localhost'||location.hostname==='127.0.0.1'));
  const hasCrypto=!!(window.crypto&&window.crypto.subtle&&typeof window.crypto.getRandomValues==='function');
  const checks=[
-  {name:'Spotify Client ID',status:clientId?'PRESENT':'NEEDED',detail:clientId?'A Client ID is present locally. Spotify acceptance has not been verified.':'The shared application Client ID is not configured.'},
+  {name:'Spotify Client ID',status:'BACKEND MANAGED',detail:'Client ID is configured on the backend; no browser-side entry is required.'},
   {name:'Redirect URI',status:secureContext?'READY':'HOSTING REQUIRED',detail:redirectUri},
   {name:'PKCE cryptography',status:hasCrypto?'READY':'UNAVAILABLE',detail:hasCrypto?'Web Crypto is available for PKCE S256.':'Use HTTPS or localhost with browser Web Crypto support.'},
   {name:'Callback registration',status:'USER CHECK',detail:'Confirm this exact URI is listed in the Spotify Developer Dashboard Redirect URIs: '+redirectUri},
   {name:'Live authorisation',status:state.token?'TOKEN PRESENT':'NOT TESTED',detail:state.token?'A local token exists; only a live Spotify request can validate it.':'No live Spotify authorisation has been completed in this session.'}
  ];
- return {clientId,redirectUri,checks,ready:checks[0].status==='PRESENT'&&checks[1].status==='READY'&&checks[2].status==='READY'};
+ return {redirectUri,checks,ready:checks[1].status==='READY'&&checks[2].status==='READY'};
 }
 function renderOAuthSetupChecklist(){
  const r=buildOAuthSetupChecklist();
@@ -6314,7 +6304,7 @@ $('savedImagesAction').onclick=()=>showSongCaptureFiles('image');
 $('pdfDocumentsAction').onclick=()=>chooseCaptureMode('pdf');
 $('pdfBrowserAction').onclick=()=>showSongCaptureFiles('pdf');
 $('songPdfInput').addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;try{await saveSongCaptureFile(file,'pdf');toast('PDF saved locally.');await showSongCaptureFiles('pdf')}catch(err){notice('PDF could not be saved: '+(err.message||String(err)))}finally{e.target.value=''}});$('importHistoryBtn').onclick=()=>$('historyFileInput').click();$('compareBackupsBtn').onclick=()=>$('snapshotCompareInput').click();$('snapshotCompareInput').addEventListener('change',async e=>{const files=Array.from(e.target.files||[]);$('exportSnapshotCompareBtn').disabled=true;lastSnapshotComparisonReport='';try{await compareBackupSnapshots(files)}catch(err){$('snapshotCompareResult').innerHTML='<strong>Comparison could not be completed</strong><p>'+escapeHtml(err.message||String(err))+'</p>';}e.target.value=''});$('exportSnapshotCompareBtn').onclick=exportSnapshotComparison;$('exportRestoreReportBtn').onclick=exportBackupRestoreReport;$('clearRecentLogBtn').onclick=clearRecentArchive;$('historyFileInput').addEventListener('change',async e=>{const input=e.currentTarget;const file=input.files?.[0];if(!file)return;renderBackupImportStatus('Checking selected backup','Reading '+String(file.name||'selected JSON file')+' and verifying its integrity before any merge.');try{await importHistoryBackup(file)}catch(err){const message=err.message||'The backup could not be imported.';renderBackupImportStatus('Backup import failed',message,'error');notice(message)}finally{input.value=''}});
-$('saveClient').onclick=()=>{const v=$('clientId').value.trim();if(!v){notice('Enter a Client ID first.');return}localStorage.setItem('sst_client_id',v);toast('Advanced Client ID saved in this browser. The shared application ID remains the default.');if(state.diagnosticReport)runReadinessCheck()};
+
 async function disconnectAndClearLocalData(){
  const disconnectSessionId='disconnect-'+(window.crypto?.randomUUID?window.crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
  // Stop this tab first, then wait for its own live-capture claim to be released.

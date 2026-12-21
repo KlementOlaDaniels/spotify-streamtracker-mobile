@@ -195,7 +195,7 @@ jobs:
 
       - name: Install isolated Worker test dependencies
         working-directory: backend/worker
-        run: npm install --no-audit --no-fund
+        run: npm install --no-audit --no-fund --package-lock=false --legacy-peer-deps
 
       - name: Run Worker and local D1 integration tests
         working-directory: backend/worker

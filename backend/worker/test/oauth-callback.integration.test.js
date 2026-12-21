@@ -426,4 +426,66 @@ describe("Spotify OAuth callback integration", () => {
       vi.unstubAllGlobals();
     }
   });
+  it("consumes the OAuth transaction and creates no account when Spotify token exchange fails", async () => {
+    const tx = await createTransaction();
+    vi.stubGlobal("fetch", vi.fn(async url => {
+      if (String(url) === "https://accounts.spotify.com/api/token") {
+        return Response.json({ error: "invalid_grant" }, { status: 400 });
+      }
+      throw new Error("Spotify profile must not be requested after token exchange failure");
+    }));
+    try {
+      const response = await exports.default.fetch(callbackRequest(tx), env);
+      expect(response.status).toBe(502);
+      expect(await response.json()).toMatchObject({ error: "Spotify token exchange failed" });
+      expect(response.headers.get("set-cookie")).toContain("__Host-st_oauth=");
+      const transaction = await env.DB.prepare(
+        "SELECT consumed_at FROM oauth_transactions WHERE transaction_id=?"
+      ).bind(tx.transactionId).first();
+      expect(transaction.consumed_at).toBeTruthy();
+      const users = await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM users WHERE spotify_user_id LIKE 'oauth-token-failure-%'"
+      ).first();
+      expect(users.count).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("creates no session when Spotify identity verification fails after token exchange", async () => {
+    const tx = await createTransaction();
+    vi.stubGlobal("fetch", vi.fn(async url => {
+      if (String(url) === "https://accounts.spotify.com/api/token") {
+        return Response.json({
+          access_token: "identity-failure-access",
+          refresh_token: "identity-failure-refresh",
+          expires_in: 3600
+        });
+      }
+      if (String(url) === "https://api.spotify.com/v1/me") {
+        return Response.json({ error: { status: 503, message: "temporarily unavailable" } }, { status: 503 });
+      }
+      throw new Error("Unexpected outbound URL: " + url);
+    }));
+    try {
+      const response = await exports.default.fetch(callbackRequest(tx), env);
+      expect(response.status).toBe(502);
+      expect(await response.json()).toMatchObject({ error: "Spotify identity verification failed" });
+      const transaction = await env.DB.prepare(
+        "SELECT consumed_at FROM oauth_transactions WHERE transaction_id=?"
+      ).bind(tx.transactionId).first();
+      expect(transaction.consumed_at).toBeTruthy();
+      const connection = await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM spotify_connections WHERE spotify_user_id='oauth-identity-failure-user'"
+      ).first();
+      expect(connection.count).toBe(0);
+      const sessions = await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM sessions"
+      ).first();
+      expect(sessions.count).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
 });

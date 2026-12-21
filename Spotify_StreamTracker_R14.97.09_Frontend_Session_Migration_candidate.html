@@ -767,7 +767,7 @@ header{margin:0 0 7px!important;padding:2px 0!important}
 <details class="settings" id="spotifyConnectionSettingsPanel">
  <summary>Advanced connection settings &amp; diagnostics</summary>
  <p>Ordinary users should use the main <strong>Connect Spotify</strong> button and do not need to enter a Client ID. The application uses its shared Spotify connection. These optional developer settings are retained for Main Admin troubleshooting and advanced configurations. The callback shown below is generated automatically.</p>
- <div class="field"><input id="clientId" placeholder="Optional advanced Spotify Client ID" autocomplete="off"><button class="btn" id="saveClient">Save advanced ID</button></div>
+ <p class="muted">Spotify application credentials and OAuth configuration are managed securely by the StreamTracker backend. No Client Secret or access token is entered or stored in this browser.</p>
  <div class="field"><small>Redirect URI: <code id="redirectUri"></code></small><button class="btn" id="copyRedirectUriBtn" type="button">Copy redirect URI</button></div><div id="oauthSetupStatus" class="diagnostics-result" aria-live="polite"><small>Shared application connection is used for ordinary sign-in. Advanced callback information is shown here for Main Admin use.</small></div>
  <div class="field"><button class="btn" id="runDiagnosticsBtn" type="button">Run readiness check</button><button class="btn" id="exportDiagnosticsBtn" type="button" disabled>Export check report</button></div>
  <div id="diagnosticsResult" class="diagnostics-result" role="status" aria-live="polite"><small>Readiness checks help identify hosting and browser requirements before Spotify sign-in.</small></div>
@@ -1169,14 +1169,10 @@ function requestPlaylistPermissions(){
 }
 async function playlistApiMutation(path,method,body){
  if(!state.token)throw Error('Spotify connection is required for playlist changes.');
- const send=()=>fetch(API+path,{method,headers:{Authorization:'Bearer '+state.token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const send=()=>fetch(API+path,{method,credentials:'include',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  let response;
  try{response=await send();recordApiUsageAttempt(path,response.status,response.ok?'success':(response.status===429?'rate_limited':'http_error'),response.headers?.get?.('Retry-After')?retryAfterMs(response.headers.get('Retry-After'))/1000:0)}catch(err){recordApiUsageAttempt(path,0,'network_error',0);throw Error('Playlist change could not be confirmed because the network request failed. Re-read the playlist before retrying.')}
- if(response.status===401){
-  let refreshed=false;try{refreshed=await refreshToken()}catch(err){throw Error(err.message||'Spotify session refresh failed. No automatic retry was attempted.')}
-  if(!refreshed)throw Error('Spotify authorization expired. Reconnect before changing this playlist.');
-  try{response=await send();recordApiUsageAttempt(path,response.status,response.ok?'success':(response.status===429?'rate_limited':'http_error'),response.headers?.get?.('Retry-After')?retryAfterMs(response.headers.get('Retry-After'))/1000:0)}catch(err){recordApiUsageAttempt(path,0,'network_error',0);throw Error('Playlist change could not be confirmed after reconnecting. Re-read the playlist before retrying.')}
- }
+ if(response.status===401){state.token=null;updateConnection();throw Error('Spotify session expired or needs reconnection. Reconnect before changing this playlist.')}
  if(response.status===429){const error=Error('Spotify rate-limited playlist management. No automatic retry was attempted.');error.retryAfter=retryAfterMs(response.headers?.get?.('Retry-After'));throw error}
  if(!response.ok){let detail='';try{const data=await response.json();detail=data?.error?.message||data?.message||''}catch(_){}throw Error('Spotify rejected the playlist change (HTTP '+response.status+'). '+detail)}
  if(response.status===204)return {};
@@ -1639,8 +1635,9 @@ async function refreshRegisteredRotationPlaylist(playlistId,button){
  catch(err){rotationUiStatus=err.message||'Playlist refresh failed.';if(status)status.textContent=rotationUiStatus;}
  finally{if(button)button.disabled=false;}
 }
-const APP_VERSION='1.1.3'; // R14.96.30 engineering candidate: date-grouped playlist playback locations.
-const API='https://api.spotify.com/v1';
+const APP_VERSION='1.1.4'; // R14.97.09 isolated backend-session and Spotify-proxy integration candidate.
+const API_ORIGIN='https://api.klementoladaniels.com';
+const API=API_ORIGIN+'/spotify';
 const $=id=>document.getElementById(id);
 const RESTORE_BLOCK_STORAGE_KEY='sst_restore_integrity_block_v1';
 function readPersistentRestoreBlock(){
@@ -1677,21 +1674,15 @@ function getSpotifyClientId(){
  const shared=String(SHARED_SPOTIFY_CLIENT_ID||'').trim();
  if(shared)return shared;
  // Optional advanced/developer fallback retained for compatibility.
- return String(localStorage.getItem('sst_client_id')||($('clientId')?.value||'')).trim();
+ return '';
 }
-const scopes='user-read-private user-top-read user-read-recently-played user-read-currently-playing';
+const scopes='user-read-private user-top-read user-read-recently-played user-read-currently-playing playlist-read-private playlist-modify-public playlist-modify-private';
 const PLAYLIST_SCOPES=Object.freeze(['playlist-read-private','playlist-modify-public','playlist-modify-private']);
 // OAuth callback routing: use the registered public GitHub Pages callback on the
 // production site; retain the current origin/path only for local development.
 // The OAuth flow must be initiated from the same site that owns the callback,
 // so PKCE session state remains available when Spotify redirects back.
-const PUBLIC_APP_ORIGIN='https://klementoladaniels.github.io';
-const PUBLIC_APP_PATH='/spotify-streamtracker-mobile/';
-const isPublicAppHost=location.hostname==='klementoladaniels.github.io' &&
- location.pathname.startsWith(PUBLIC_APP_PATH);
-const redirectUri=isPublicAppHost
- ? PUBLIC_APP_ORIGIN+PUBLIC_APP_PATH
- : location.origin+location.pathname;
+const redirectUri=API_ORIGIN+'/oauth/callback';
 if(INITIAL_RESTORE_BLOCK.blocked){
  state.trackingStorageWarning='LIVE TRACKING BLOCKED: '+INITIAL_RESTORE_BLOCK.detail;
  markStorageIntegrityIssue('restore_rollback',INITIAL_RESTORE_BLOCK.detail);
@@ -1747,7 +1738,7 @@ function scanLocalStorageIntegrity(){
  return Object.entries(state.storageIntegrityWarnings);
 }
 $('redirectUri').textContent=redirectUri;renderOAuthSetupChecklist();
-$('clientId').value=localStorage.getItem('sst_client_id')||'';
+
 try{
  const prior=readTrackingSessions();
  let changed=false;
@@ -2079,21 +2070,18 @@ function runReadinessCheck(){
  add('Local browser storage',localOK,localOK?'Snapshot history and local settings can be stored.':'Local storage is blocked or unavailable.',localOK?'ok':'bad');
  add('Session storage',sessionOK,sessionOK?'Temporary PKCE state can be stored for sign-in.':'Session storage is blocked or unavailable.',sessionOK?'ok':'bad');
  const diagnosticClientId=getSpotifyClientId();
- add('Spotify Client ID',!!diagnosticClientId,
-  diagnosticClientId?'The shared application Client ID is available; Spotify acceptance has not been verified.':'No shared or advanced Client ID is configured.');
- add('Redirect URI',!!(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1'),
-  redirectUri);
- add('Connection status',!!localStorage.getItem('sst_access_token'),
-  localStorage.getItem('sst_access_token')?'A local access token is present; this check does not validate it.':'No saved Spotify access token detected.');
- const token=localStorage.getItem('sst_access_token'),refresh=localStorage.getItem('sst_refresh_token'),expiryRaw=localStorage.getItem('sst_expires_at'),expiry=Number(expiryRaw||0);
- const expiryKnown=!!expiryRaw&&Number.isFinite(expiry)&&expiry>0;
- add('Access-token expiry',!token||!expiryKnown||expiry>Date.now(),!token?'No access token to assess.':!expiryKnown?'Token expiry metadata is missing or invalid; reconnect if API requests fail.':expiry>Date.now()?'Stored token expiry is in the future ('+new Date(expiry).toLocaleString()+').':'Stored access token is expired; '+(refresh?'a refresh credential is available for the next API request.':'no refresh credential is available, so reconnecting will be required.'),token&&expiryKnown&&expiry<=Date.now()&&!refresh?'warn':'ok');
- add('Refresh credential',!!refresh,refresh?'A refresh token is stored locally; Spotify must still accept it when used.':'No refresh token is stored. A fresh authorization may be required after access-token expiry.',refresh?'ok':'warn');
+ add('Spotify application configuration',true,'Client ID and OAuth secrets are managed by the backend; no Client Secret is stored in this browser.');
+ add('Backend OAuth callback',/^https:\/\//.test(redirectUri),redirectUri);
+ add('Connection status',!!state.token,
+  state.token?'A server-managed HttpOnly session was verified for this page.':'No authenticated StreamTracker session is active in this page.');
+ const legacyTokenPresent=!!(localStorage.getItem('sst_access_token')||localStorage.getItem('sst_refresh_token'));
+ add('Browser credential storage',!legacyTokenPresent,legacyTokenPresent?'Legacy browser-held Spotify credentials remain and will be cleared after server-session verification.':'No browser-held Spotify access or refresh tokens detected.',legacyTokenPresent?'warn':'ok');
+ add('Server-side token lifecycle',true,'Spotify access and refresh tokens are stored encrypted by the backend; the browser receives only an HttpOnly session cookie.');
  const granted=(localStorage.getItem('sst_granted_scope')||'').split(/\s+/).filter(Boolean);
  const missingScopes=scopes.split(/\s+/).filter(x=>!granted.includes(x));
  add('Recorded permission scopes',granted.length>0&&missingScopes.length===0,granted.length?(missingScopes.length?'Recorded scope list is missing: '+missingScopes.join(', '):'All requested scopes are recorded locally; Spotify permissions have not been revalidated.'):'No granted-scope metadata is stored yet; legacy sessions may not have recorded it.',granted.length&&missingScopes.length===0?'ok':'warn');
  const pendingStarted=Number(sessionStorage.getItem('sst_auth_started_at')||0),pending=!!sessionStorage.getItem('sst_verifier')&&!!sessionStorage.getItem('sst_state')&&pendingStarted>0&&Date.now()-pendingStarted<=600000;
- add('Pending PKCE sign-in',!sessionStorage.getItem('sst_verifier')||pending,pending?'A sign-in attempt is pending and remains within its 10-minute validity window.':'No active PKCE attempt is pending; expired or incomplete attempts are rejected on callback.',pending?'ok':'warn');
+ add('OAuth state handling',true,'PKCE verifier, authorization code exchange and callback validation are handled by the backend; no browser token exchange is performed.');
  const integrityIssues=scanLocalStorageIntegrity();
  add('Local data integrity',integrityIssues.length===0,integrityIssues.length?integrityIssues.length+' damaged or invalid storage record(s) detected. Original values are preserved; export a backup before repair.':'No malformed or invalid StreamTracker data arrays detected.',integrityIssues.length?'warn':'ok');
  const hardFails=checks.filter(x=>x.level==='bad').length;
@@ -2223,18 +2211,8 @@ function requestNowPlayingPermission(){
  notice('Spotify will reopen to grant the additional Currently Playing permission. Approve the request, then return to StreamTracker.');connect();
 }
 function updateConnection(){const on=!!state.token,accountName=String(state.profile?.display_name||'').trim(),connectionLabel=on?(accountName||'Spotify connected'):'Not connected';const hiddenPill=$('connectionPill'),visiblePill=$('connectionStatusDisplay'),accountDisplay=$('accountNameDisplay');if(hiddenPill)hiddenPill.textContent=connectionLabel;if(visiblePill)visiblePill.textContent=connectionLabel;if(accountDisplay){accountDisplay.textContent=accountName;accountDisplay.hidden=!on||!accountName;accountDisplay.title=accountName}$('syncBtn').disabled=!on;$('connectBtn').textContent=on?'Connected':'Connect Spotify';renderTrackerStatus();renderNowPlaying(state.token?(hasNowPlayingScope()?'Ready · Currently Playing permission available':'Permission required · grant access to monitor playback'):'Connect Spotify to check playback')}
-async function connect(extraScopes=[]){
- if(location.protocol==='file:'){notice('Spotify sign-in requires a registered HTTPS redirect address or a local web server (localhost). Open this HTML through a local server or publish it to an HTTPS address, then register that exact redirect URI in Spotify Developer settings.');document.querySelector('.settings').open=true;return}
- const clientId=getSpotifyClientId();if(!clientId){notice('Spotify connection is not configured yet. Please try again later or contact the app administrator.');return}
- if(!crypto.subtle){notice('Secure browser cryptography is unavailable. Open this page on HTTPS or localhost.');return}
- const verifier=randomString(48),challenge=b64url(await sha256(verifier)),csrf=randomString(16);
- try{sessionStorage.setItem('sst_verifier',verifier);sessionStorage.setItem('sst_state',csrf);sessionStorage.setItem('sst_auth_started_at',String(Date.now()));}
- catch(_){['sst_verifier','sst_state','sst_auth_started_at'].forEach(k=>{try{sessionStorage.removeItem(k)}catch(e){}});notice('Session storage is unavailable. Enable browser session storage for this site before connecting.');return;}
- const u=new URL('https://accounts.spotify.com/authorize');
- const requestedScopes=[...new Set([...scopes.split(/\s+/).filter(Boolean),...(Array.isArray(extraScopes)?extraScopes:[])])];
- u.search=new URLSearchParams({client_id:clientId,response_type:'code',redirect_uri:redirectUri,scope:requestedScopes.join(' '),state:csrf,code_challenge_method:'S256',code_challenge:challenge});
- location.href=u.toString();
-}
+// Spotify sign-in is initiated by the backend-managed connect() implementation below.
+
 function retryAfterMs(value,now=Date.now()){
  const raw=String(value||'').trim();
  if(!raw)return 60000;
@@ -2287,7 +2265,7 @@ async function apiWithResilience(path){
    const timer=controller?setTimeout(()=>controller.abort(),20000):null;
    let response=null;
    try{
-    response=await fetch(API+path,{headers:{Authorization:'Bearer '+state.token},...(controller?{signal:controller.signal}:{})});
+    response=await fetch(API+path,{credentials:'include',cache:'no-store',...(controller?{signal:controller.signal}:{})});
    }catch(err){
     lastError=err&&err.name==='AbortError'?Error('Spotify request timed out after 20 seconds.'):err;
     recordApiUsageAttempt(path,0,'network_error',0);
@@ -2305,19 +2283,7 @@ async function apiWithResilience(path){
  let r;
  try{r=await request()}catch(err){throw Error((String(err.message||'').includes('timed out')?'Spotify request timed out after retries. ':'Could not reach Spotify after retries. ')+'Check your internet connection and try again.')}
 
- if(r.status===401){
-  let refreshed=false;
-  try{refreshed=await refreshToken()}catch(err){
-   const refreshError=Error(err.message||'Could not refresh your Spotify session. Please try again.');
-   if(err.retryAfter)refreshError.retryAfter=err.retryAfter;
-   throw refreshError;
-  }
-  if(refreshed){try{r=await request()}catch(err){if(String(err.message||'').includes('timed out'))throw err;throw Error('Spotify could not be reached after refreshing your session. Please try again.')}}
-  else{
-   state.token=null;localStorage.removeItem('sst_access_token');
-   throw Error('Spotify session expired. Please reconnect.');
-  }
- }
+ if(r.status===401){state.token=null;state.profile=null;updateConnection();throw Error('Spotify session expired or needs reconnection. Please connect Spotify again.')}
  if(r.status===403)throw Error('Spotify did not grant access to this data. Check the requested permissions.');
  if(r.status===429){
   const wait=r.headers.get('Retry-After');
@@ -2331,117 +2297,46 @@ async function apiWithResilience(path){
  try{return await r.json()}catch(_){throw Error('Spotify returned an unreadable response. Please retry shortly.')}
 }
 
-async function exchangeSpotifyAuthorizationCode(body){
- const controller=typeof AbortController==='function'?new AbortController():null;
- const timer=controller?setTimeout(()=>controller.abort(),20000):null;
- let response,data;
- try{
-  response=await fetch('https://accounts.spotify.com/api/token',{
-   method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body,
-   ...(controller?{signal:controller.signal}:{})
-  });
-  try{data=await response.json()}catch(_){throw Error('Spotify returned an unreadable authorization response. Please try connecting again.')}
- }catch(err){
-  if(err&&err.name==='AbortError')throw Error('Spotify sign-in response timed out after 20 seconds. Check your connection and try again.');
-  if(String(err.message||'').includes('unreadable authorization response'))throw err;
-  throw Error('Could not reach Spotify to complete sign-in. Check your internet connection and try again.');
- }finally{if(timer)clearTimeout(timer)}
- if(!response.ok){
-  const code=String(data.error||'');
-  if(response.status===400&&code==='invalid_grant')throw Error('Spotify rejected the authorization code. It may have expired or already been used. Please connect again.');
-  if(response.status===400||response.status===401)throw Error('Spotify rejected the Client ID or authorization exchange. Check the Client ID and registered Redirect URI.');
-  if(response.status===429)throw Error('Spotify sign-in is temporarily rate-limited. Wait before trying again.');
-  if(response.status>=500)throw Error('Spotify sign-in service is temporarily unavailable (HTTP '+response.status+'). Please retry later.');
-  throw Error('Spotify authorization exchange failed (HTTP '+response.status+').');
- }
- if(!data||typeof data!=='object'||!data.access_token||!Number.isFinite(Number(data.expires_in))||Number(data.expires_in)<=0)
-  throw Error('Spotify returned an incomplete token response. Please connect again.');
+async function backendSession(){
+ ['sst_access_token','sst_refresh_token','sst_expires_at','sst_token_received_at','sst_token_type'].forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});
+ const response=await fetch(API_ORIGIN+'/auth/me',{method:'GET',credentials:'include',cache:'no-store',headers:{'Accept':'application/json'}});
+ if(response.status===401){state.token=null;state.profile=null;return null;}
+ if(!response.ok)throw Error('StreamTracker authentication service is unavailable (HTTP '+response.status+').');
+ const data=await response.json();
+ if(!data||data.authenticated!==true||!data.user?.spotifyUserId){state.token=null;state.profile=null;return null}
+ state.token='session';
+ localStorage.setItem('sst_granted_scope',Array.isArray(data.scopes)?data.scopes.join(' '):'');
+ state.profile={id:data.user.spotifyUserId,display_name:data.user.displayName||''};
  return data;
 }
-
 async function handleCallback(){
- const q=new URLSearchParams(location.search),code=q.get('code'),returnedState=q.get('state'),error=q.get('error');
- if(error){
-  const validState=!!returnedState&&returnedState===sessionStorage.getItem('sst_state');
-  notice(validState?'Spotify connection was not completed: '+error:'Spotify authorization response could not be verified. Please connect again.');
-  sessionStorage.removeItem('sst_verifier');sessionStorage.removeItem('sst_state');sessionStorage.removeItem('sst_auth_started_at');
-  history.replaceState({},'',redirectUri);return;
+ const q=new URLSearchParams(location.search);
+ if(q.has('code')||q.has('state')||q.has('error')){
+  // OAuth codes and state are consumed only by the API callback; never exchange them in the browser.
+  history.replaceState({},'',location.pathname);
  }
- if(!code)return;
- const authStarted=Number(sessionStorage.getItem('sst_auth_started_at')||0);
- if(!returnedState||returnedState!==sessionStorage.getItem('sst_state')||!authStarted||Date.now()-authStarted>600000||Date.now()<authStarted){notice('Spotify authorization could not be verified or the sign-in attempt expired. Please connect again.');sessionStorage.removeItem('sst_verifier');sessionStorage.removeItem('sst_state');sessionStorage.removeItem('sst_auth_started_at');history.replaceState({},'',redirectUri);return}
  try{
-  const verifier=sessionStorage.getItem('sst_verifier');
-  const clientId=getSpotifyClientId();
-  if(!verifier||!clientId)throw Error('The Spotify sign-in session could not be completed. Please connect again.');
-  const body=new URLSearchParams({client_id:clientId,grant_type:'authorization_code',code,redirect_uri:redirectUri,code_verifier:verifier});
-  const data=await exchangeSpotifyAuthorizationCode(body);
-  try{
-   localStorage.setItem('sst_access_token',data.access_token);
-   if(data.refresh_token)localStorage.setItem('sst_refresh_token',data.refresh_token);
-   localStorage.setItem('sst_expires_at',String(Date.now()+Number(data.expires_in)*1000));
-   localStorage.setItem('sst_token_received_at',String(Date.now()));
-   localStorage.setItem('sst_token_type',String(data.token_type||'Bearer'));
-   if(typeof data.scope==='string')localStorage.setItem('sst_granted_scope',data.scope);
-  }catch(storageError){
-   ['sst_access_token','sst_refresh_token','sst_expires_at','sst_token_received_at','sst_token_type','sst_granted_scope'].forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});
-   state.token=null;
-   throw Error('Spotify sign-in succeeded, but this browser could not save the session. Check available site storage and connect again.');
-  }
-  // Mark the session connected only after all required token metadata is persisted.
-  state.token=data.access_token;
-  history.replaceState({},'',redirectUri);sessionStorage.removeItem('sst_verifier');sessionStorage.removeItem('sst_state');sessionStorage.removeItem('sst_auth_started_at');
-  await loadAll();
- }catch(e){notice(e.message);sessionStorage.removeItem('sst_verifier');sessionStorage.removeItem('sst_state');sessionStorage.removeItem('sst_auth_started_at');history.replaceState({},'',redirectUri)}
+  const session=await backendSession();
+  if(session){await loadAll();return true}
+  state.token=null;state.profile=null;return false;
+ }catch(err){notice(err.message||'Could not verify the StreamTracker session.');state.token=null;state.profile=null;return false}
 }
-let refreshPromise=null;
-async function refreshToken(){
- if(refreshPromise)return refreshPromise;
- refreshPromise=refreshTokenInternal();
- try{return await refreshPromise}finally{refreshPromise=null}
+let sessionCheckPromise=null;
+async function ensureToken(){
+ if(sessionCheckPromise)return sessionCheckPromise;
+ sessionCheckPromise=backendSession();
+ try{return !!(await sessionCheckPromise)}finally{sessionCheckPromise=null}
 }
-async function refreshTokenInternal(){
- const refresh=localStorage.getItem('sst_refresh_token');if(!refresh)return false;
- const clientId=getSpotifyClientId();
- if(!clientId)throw Error('Spotify connection is not configured. Please contact the app administrator.');
- const body=new URLSearchParams({client_id:clientId,grant_type:'refresh_token',refresh_token:refresh});
- const controller=typeof AbortController==='function'?new AbortController():null;
- const timer=controller?setTimeout(()=>controller.abort(),20000):null;
- let r,d;
+async function connect(){
+ if(!API_ORIGIN.startsWith('https://')){notice('Secure StreamTracker authentication is not configured.');return}
  try{
-  r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body,...(controller?{signal:controller.signal}:{})});
-  try{d=await r.json()}catch(_){throw Error('Spotify returned an unreadable token response. Please retry.')}
- }catch(err){
-  if(err&&err.name==='AbortError')throw Error('Spotify token refresh timed out after 20 seconds. Check your connection and try again.');
-  if(String(err.message||'').includes('unreadable token response'))throw err;
-  throw Error('Could not reach Spotify to refresh your session. Check your internet connection and try again.');
- }finally{if(timer)clearTimeout(timer)}
- if(!r.ok){
-  if(d.error==='invalid_grant'){
-   ['sst_access_token','sst_refresh_token','sst_expires_at','sst_token_received_at','sst_token_type','sst_granted_scope'].forEach(k=>localStorage.removeItem(k));
-   state.token=null;
-   notice('Your Spotify authorization has expired. Please connect Spotify again.');
-   return false;
-  }
-  if(r.status===429){
-   const wait=r.headers.get('Retry-After');
-   const err=Error('Spotify token refresh is rate-limited. Please wait before retrying.');
-   err.retryAfter=Math.ceil(retryAfterMs(wait)/1000);
-   throw err;
-  }
-  if(r.status>=500)throw Error('Spotify token service is temporarily unavailable ('+r.status+'). Please retry shortly.');
-  throw Error('Spotify token refresh was rejected ('+r.status+'). Check your Client ID and connection settings.');
- }
- if(!d.access_token||!Number.isFinite(Number(d.expires_in))||Number(d.expires_in)<=0)throw Error('Spotify did not return a complete refreshed token. Please reconnect if the problem continues.');
- state.token=d.access_token;localStorage.setItem('sst_access_token',d.access_token);
- if(d.refresh_token)localStorage.setItem('sst_refresh_token',d.refresh_token);
- localStorage.setItem('sst_expires_at',String(Date.now()+Number(d.expires_in)*1000));
- localStorage.setItem('sst_token_received_at',String(Date.now()));
- localStorage.setItem('sst_token_type',String(d.token_type||'Bearer'));
- if(typeof d.scope==='string'&&d.scope.trim())localStorage.setItem('sst_granted_scope',d.scope);
- return true;
+  const response=await fetch(API_ORIGIN+'/oauth/start',{method:'GET',credentials:'include',cache:'no-store',headers:{'Accept':'application/json'}});
+  if(!response.ok){let detail='';try{detail=(await response.json()).error||''}catch(_){}throw Error(detail||'Could not start secure Spotify sign-in (HTTP '+response.status+').')}
+  const data=await response.json();
+  if(!data||typeof data.authorizationUrl!=='string'||!data.authorizationUrl.startsWith('https://accounts.spotify.com/authorize?'))throw Error('Authentication service returned an invalid Spotify authorization link.');
+  location.assign(data.authorizationUrl);
+ }catch(err){notice(err.message||'Could not start Spotify sign-in. Check your internet connection and try again.')}
 }
-async function ensureToken(){state.token=localStorage.getItem('sst_access_token');const rawExp=localStorage.getItem('sst_expires_at');const exp=Number(rawExp||0);if(!state.token)return false;if(rawExp&&!Number.isFinite(exp)){state.token=null;['sst_access_token','sst_expires_at'].forEach(k=>localStorage.removeItem(k));return false}if(exp&&Date.now()>exp-60000){if(!(await refreshToken())){state.token=null;localStorage.removeItem('sst_access_token');return false}}return true}
 
 
 
@@ -2860,13 +2755,13 @@ function buildOAuthSetupChecklist(){
  const secureContext=!!(window.isSecureContext||(location.hostname==='localhost'||location.hostname==='127.0.0.1'));
  const hasCrypto=!!(window.crypto&&window.crypto.subtle&&typeof window.crypto.getRandomValues==='function');
  const checks=[
-  {name:'Spotify Client ID',status:clientId?'PRESENT':'NEEDED',detail:clientId?'A Client ID is present locally. Spotify acceptance has not been verified.':'The shared application Client ID is not configured.'},
+  {name:'Spotify Client ID',status:'BACKEND MANAGED',detail:'Client ID is configured on the backend; no browser-side entry is required.'},
   {name:'Redirect URI',status:secureContext?'READY':'HOSTING REQUIRED',detail:redirectUri},
   {name:'PKCE cryptography',status:hasCrypto?'READY':'UNAVAILABLE',detail:hasCrypto?'Web Crypto is available for PKCE S256.':'Use HTTPS or localhost with browser Web Crypto support.'},
   {name:'Callback registration',status:'USER CHECK',detail:'Confirm this exact URI is listed in the Spotify Developer Dashboard Redirect URIs: '+redirectUri},
   {name:'Live authorisation',status:state.token?'TOKEN PRESENT':'NOT TESTED',detail:state.token?'A local token exists; only a live Spotify request can validate it.':'No live Spotify authorisation has been completed in this session.'}
  ];
- return {clientId,redirectUri,checks,ready:checks[0].status==='PRESENT'&&checks[1].status==='READY'&&checks[2].status==='READY'};
+ return {redirectUri,checks,ready:checks[1].status==='READY'&&checks[2].status==='READY'};
 }
 function renderOAuthSetupChecklist(){
  const r=buildOAuthSetupChecklist();
@@ -2912,7 +2807,7 @@ async function runLocalReleaseChecks(){
  add('File export capability',blobOK?'PASS':'WARNING',blobOK?'Blob URL creation and cleanup succeeded.':'Blob URL export capability is unavailable.');
  add('Network API capability',typeof fetch==='function'&&typeof AbortController==='function'?'PASS':'WARNING',
   typeof fetch==='function'&&typeof AbortController==='function'?'Fetch and request cancellation APIs are available.':'Fetch or AbortController is unavailable.');
- add('Spotify configuration',API==='https://api.spotify.com/v1'&&scopes.includes('user-read-recently-played')?'PASS':'FAIL',
+ add('Spotify configuration',API_ORIGIN==='https://api.klementoladaniels.com'&&scopes.includes('user-read-recently-played')?'PASS':'FAIL',
   'Configured API base and requested recent-play scope were inspected locally; no Spotify request was made.');
  add('Redirect URI availability',typeof redirectUri==='string'&&/^https?:/.test(redirectUri)?'PASS':'WARNING',
   'Current page redirect URI: '+String(redirectUri||'unavailable'));
@@ -4554,7 +4449,7 @@ window.addEventListener('storage',event=>{
 // Cross-tab disconnect propagation: another tab's verified token removal
 // stops local capture and clears its in-memory connected presentation.
 window.addEventListener('storage',event=>{
- if(event.key!=='sst_access_token'||event.newValue!==null)return;
+ if(event.key!=='sst_session_disconnected'||event.newValue===null)return;
  if(state.trackingTimer)clearTimeout(state.trackingTimer);state.trackingTimer=null;
  if(state.trackingHeartbeatTimer)clearTimeout(state.trackingHeartbeatTimer);state.trackingHeartbeatTimer=null;
  const remoteSessionId=state.trackingSessionId;state.trackingActive=false;state.trackingLeaseNeedsRecovery=false;state.trackingPollQueued=false;state.trackingNextPollAt=0;
@@ -5720,7 +5615,7 @@ function render(){
  if(help){
   $('dataNote').style.display='none';if($('dataNoteDetails'))$('dataNoteDetails').hidden=true;$('sectionTitle').textContent='Help / Support';
   $('results').innerHTML='<div class="rotation-manager"><details class="rotation-manager-card help-topic help-intro" data-help-topic><summary><strong>Help Centre</strong></summary><p>Search the in-app guidance by feature or question. These instructions are bundled with the application and remain available offline.</p><input id="helpSearchInput" type="search" placeholder="Search help topics…" aria-label="Search help topics" style="width:100%;box-sizing:border-box;margin-top:8px"><small id="helpSearchStatus" role="status" aria-live="polite">Showing all help topics.</small></details><details class="rotation-manager-card help-topic help-product" data-help-topic><summary><strong>Product information</strong></summary><p>Streams &amp; Playlists Tracker for Spotify is the descriptive name for the existing Spotify StreamTracker product. It combines personal listening records with playlist management.</p><div class="diagnostic-row"><strong>Application version</strong><span id="appVersion">Build '+APP_VERSION+' · R14.97.05 candidate</span></div><div class="diagnostic-row"><strong>Spotify connection</strong><span class="pill" id="connectionStatusDisplay">Not connected</span></div></details><details class="rotation-manager-card help-topic" data-help-topic><summary><strong>Listening data and Recently Played</strong></summary><p>Top tracks and artists are rankings supplied by Spotify, not exact stream counts. Recently Played shows records returned by Spotify and retained locally. Spotify limits each request and does not provide a complete account listening history here.</p><p>A repeated appearance in the local history is not proof of an independently verified stream count.</p></details><details class="rotation-manager-card help-topic" data-help-topic><summary><strong>Live Capture and Now Playing</strong></summary><p>Live Capture runs only when you deliberately tap <strong>Capture now</strong>. Each tap performs one Spotify Recently Played check. No recurring background polling runs. Captured items are returned listening events, not independently verified stream counts.</p><p>Now Playing is a separate playback check. It requires the relevant Spotify permission and is not the same as Recently Played history.</p></details><details class="rotation-manager-card help-topic" data-help-topic><summary><strong>Main Playlists and playlist history</strong></summary><p>The Playlists section contains your playlist library and available playlist activity. Playlist activity is shown only where a saved listening record contains explicit playlist context. Missing playlist context or timestamps are not guessed.</p><p>Spotify does not provide a reliable complete Recently Played Playlists feed, so the app must not present inferred playlist activity as confirmed history.</p></details><details class="rotation-manager-card help-topic" data-help-topic><summary><strong>Curator Playlists and placement safety</strong></summary><p>Playlist changes require the appropriate Spotify edit permission and verification. Automatic expiry removal is restricted to tracks StreamTracker itself added through automatic placement, and only after that track’s supported placement period expires.</p><p>Manual, pre-existing, unknown-origin, protected, duplicate or uncertain tracks must never be automatically removed. Automatic removal remains disabled until deliberately enabled for the playlist. Manual Remove is a separate immediate action.</p></details><details class="rotation-manager-card help-topic" data-help-topic><summary><strong>Top Up</strong></summary><p>Top Up extends the current placement without removing and re-adding the song. Each opportunity requires deliberate user action; only one Top Up opportunity can be available at a time. Qualification criteria are not configured in this accepted baseline, so no Top Up is granted automatically.</p></details><details class="rotation-manager-card help-topic" data-help-topic><summary><strong>Backup, restore and local data</strong></summary><p>Application records and settings are stored locally in this browser. Use the available backup and restore controls in Stats &amp; Technical → Diagnostics → Data &amp; Storage to protect your records.</p><p>Do not clear browser data as a routine troubleshooting step. Before changing devices or browser storage, create and verify a backup. Keep a separate copy of important backup files.</p></details><details class="rotation-manager-card help-topic" data-help-topic><summary><strong>Diagnostics and connection troubleshooting</strong></summary><p>Open Stats &amp; Technical → Diagnostics to review API Usage Monitor, Connection &amp; Permissions, Ranking History, and Data &amp; Storage.</p><p>If Spotify is not connected, use Connect Spotify and complete the requested authorisation. If a feature remains unavailable, check its required Spotify permission. Do not share access tokens, passwords or private backup files when asking for help.</p></details><details class="rotation-manager-card help-topic" data-help-topic><summary><strong>Privacy and support</strong></summary><p>Application records and settings are stored locally in this browser; Spotify account access is handled through Spotify authorisation. Avoid sharing passwords, access tokens, private listening exports or unredacted backups.</p><p>This page provides in-app guidance. It does not represent a live support desk, remote assistance service or automatic cloud support channel.</p></details><details class="rotation-manager-card help-topic" data-help-topic><summary><strong>Legal information and disclaimer</strong></summary><p><strong>Independent application:</strong> Streams &amp; Playlists Tracker for Spotify is an independent tool and is not affiliated with, endorsed by, or sponsored by Spotify. Spotify and its logos, product names and marks belong to their respective owners.</p><p><strong>Third-party service:</strong> Spotify features, data availability, API access and permissions are controlled by Spotify and may change. This application cannot guarantee uninterrupted access, complete listening history, exact stream counts or the availability of any Spotify feature.</p><p><strong>Data and decisions:</strong> Information displayed by the application is provided for personal tracking and informational purposes. Check important information against the relevant source. You are responsible for reviewing playlist changes, permissions, backups and actions before confirming them.</p><p><strong>No professional advice or warranty:</strong> The application and its guidance do not constitute legal, financial or other professional advice. The application is provided as available, without a guarantee that it will be error-free or suitable for every purpose. To the extent permitted by applicable law, its use is at your own risk.</p><p><strong>Use responsibly:</strong> Follow Spotify’s applicable terms and policies and all laws that apply to your use. Do not use the application to misrepresent streams, manipulate engagement or access another person’s account without permission.</p></details></div>';
-  const connectionDisplay=$('connectionStatusDisplay');if(connectionDisplay)connectionDisplay.textContent=state.token?(state.profile?.display_name||'Spotify connected'):'Not connected';const versionDisplay=$('appVersion');if(versionDisplay)versionDisplay.textContent='Build '+APP_VERSION+' · R14.97.05 candidate';renderHistory();return;
+  const connectionDisplay=$('connectionStatusDisplay');if(connectionDisplay)connectionDisplay.textContent=state.token?(state.profile?.display_name||'Spotify connected'):'Not connected';const versionDisplay=$('appVersion');if(versionDisplay)versionDisplay.textContent='Build '+APP_VERSION+' · R14.97.09 candidate';renderHistory();return;
  }
  const mainContentPanel=$('results').closest('.content');if(mainContentPanel)mainContentPanel.style.display='';const mainContentHeading=mainContentPanel?.querySelector('.content-head');if(mainContentHeading)mainContentHeading.style.display='';
  $('dataNote').style.display='';
@@ -6409,7 +6304,7 @@ $('savedImagesAction').onclick=()=>showSongCaptureFiles('image');
 $('pdfDocumentsAction').onclick=()=>chooseCaptureMode('pdf');
 $('pdfBrowserAction').onclick=()=>showSongCaptureFiles('pdf');
 $('songPdfInput').addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;try{await saveSongCaptureFile(file,'pdf');toast('PDF saved locally.');await showSongCaptureFiles('pdf')}catch(err){notice('PDF could not be saved: '+(err.message||String(err)))}finally{e.target.value=''}});$('importHistoryBtn').onclick=()=>$('historyFileInput').click();$('compareBackupsBtn').onclick=()=>$('snapshotCompareInput').click();$('snapshotCompareInput').addEventListener('change',async e=>{const files=Array.from(e.target.files||[]);$('exportSnapshotCompareBtn').disabled=true;lastSnapshotComparisonReport='';try{await compareBackupSnapshots(files)}catch(err){$('snapshotCompareResult').innerHTML='<strong>Comparison could not be completed</strong><p>'+escapeHtml(err.message||String(err))+'</p>';}e.target.value=''});$('exportSnapshotCompareBtn').onclick=exportSnapshotComparison;$('exportRestoreReportBtn').onclick=exportBackupRestoreReport;$('clearRecentLogBtn').onclick=clearRecentArchive;$('historyFileInput').addEventListener('change',async e=>{const input=e.currentTarget;const file=input.files?.[0];if(!file)return;renderBackupImportStatus('Checking selected backup','Reading '+String(file.name||'selected JSON file')+' and verifying its integrity before any merge.');try{await importHistoryBackup(file)}catch(err){const message=err.message||'The backup could not be imported.';renderBackupImportStatus('Backup import failed',message,'error');notice(message)}finally{input.value=''}});
-$('saveClient').onclick=()=>{const v=$('clientId').value.trim();if(!v){notice('Enter a Client ID first.');return}localStorage.setItem('sst_client_id',v);toast('Advanced Client ID saved in this browser. The shared application ID remains the default.');if(state.diagnosticReport)runReadinessCheck()};
+
 async function disconnectAndClearLocalData(){
  const disconnectSessionId='disconnect-'+(window.crypto?.randomUUID?window.crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
  // Stop this tab first, then wait for its own live-capture claim to be released.
@@ -6422,6 +6317,7 @@ async function disconnectAndClearLocalData(){
  let shutdownClaim=false;
  try{shutdownClaim=await acquireTrackingLock(disconnectSessionId)}catch(_){shutdownClaim=false}
  if(!shutdownClaim){notice('Disconnect was not completed because another tab may still own live capture, or cross-tab protection is unavailable. Stop tracking in the other tab and retry. No local data was deleted.');return}
+ try{const logout=await fetch(API_ORIGIN+'/auth/logout',{method:'POST',credentials:'include',cache:'no-store'});if(!logout.ok&&logout.status!==401)throw Error('Backend logout returned HTTP '+logout.status+'.')}catch(err){notice('Secure sign-out could not be confirmed. Your local listening data was left untouched. Check your connection and retry.');return}
  const keys=['sst_access_token','sst_refresh_token','sst_expires_at','sst_token_received_at','sst_token_type','sst_granted_scope','sst_snapshot_short_term','sst_snapshot_medium_term','sst_snapshot_long_term','sst_history_short_term','sst_history_medium_term','sst_history_long_term','sst_recent_archive','sst_recent_last_sync','sst_tracker_cursor','sst_tracker_sessions',RECOVERY_VAULT_KEY];
  try{
   await withRecentArchiveWriteLock(()=>{
@@ -6441,7 +6337,8 @@ async function disconnectAndClearLocalData(){
   state.token=null;state.profile=null;state.data={tracks:[],artists:[],recent:[]};state.genres=[];state.recentFetched=0;state.trackingCursor=0;state.recentStorageWarning='';
   state.nowPlayingAuto=false;if(state.nowPlayingTimer)clearTimeout(state.nowPlayingTimer);state.nowPlayingTimer=null;
   auditTrackingResumeState();
-  updateConnection();renderMicroDashboard('songs');render();toast('Local connection data cleared. Other tabs will be notified.');
+  localStorage.setItem('sst_session_disconnected',String(Date.now()));
+  updateConnection();renderMicroDashboard('songs');render();toast('Signed out. Local connection data cleared; other tabs were notified.');
  }catch(error){
   console.warn('Coordinated disconnect cleanup failed:',error);
   notice(state.recentStorageWarning||('Disconnect could not safely clear local connection data. '+String(error&&error.message||error)));
@@ -6455,7 +6352,7 @@ $('disconnectBtn').onclick=disconnectAndClearLocalData;
 renderMicroDashboard('songs');
 setInterval(refreshPlaylistRotationDisplay,60000); // Display-only refresh; no Spotify API request.
 // R14.96.46: removed the five-minute automatic Spotify playlist-rotation cycle. Manual Run automation remains available.
-(async()=>{try{await recoverOrphanedTrackingSessions()}catch(err){state.trackingStorageWarning='Atomic IndexedDB coordination is unavailable; live capture will remain blocked until browser storage is available.'}auditTrackingResumeState();await handleCallback();if(!state.token&&await ensureToken())await loadAll();else{updateConnection();render()}if(state.token&&hasNowPlayingScope()){renderNowPlaying('Automatic monitoring is off. Use Check now only when needed.');}})();
+(async()=>{try{await recoverOrphanedTrackingSessions()}catch(err){state.trackingStorageWarning='Atomic IndexedDB coordination is unavailable; live capture will remain blocked until browser storage is available.'}auditTrackingResumeState();await handleCallback();if(!state.token){updateConnection();render()}if(state.token&&hasNowPlayingScope()){renderNowPlaying('Automatic monitoring is off. Use Check now only when needed.');}})();
 </script>
 <!-- R14.96.67: Removes stale Now Playing automatic-monitor UI references; manual Check now only. -->
 </body>

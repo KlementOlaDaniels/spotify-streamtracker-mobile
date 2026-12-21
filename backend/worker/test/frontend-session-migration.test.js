@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
 import { describe, expect, it } from "vitest";
-const html=readFileSync("../../Spotify_StreamTracker_R14.97.05_Fixed_Public_OAuth_Callback_candidate_corrected (2).html","utf8");
+const html=readFileSync("../../Spotify_StreamTracker_R14.97.09_Frontend_Session_Migration_candidate.html","utf8");
 const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
 const appScript=scripts.at(-1);
 describe("R14.97.09 frontend session migration",()=>{

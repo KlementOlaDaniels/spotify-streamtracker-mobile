@@ -15,14 +15,14 @@ async function encrypt(value,aad){
 async function seed({expiresIn=3600,accessToken="proxy-access-token",refreshToken="proxy-refresh-token",returnDetails=false}={}){
  const userId="proxy-user-"+crypto.randomUUID(),spotifyId="proxy-spotify-"+crypto.randomUUID();
  const connectionId=crypto.randomUUID(),session="proxy-session-"+crypto.randomUUID(),now=Math.floor(Date.now()/1000);
- const access=await encrypt("proxy-access-token","spotify:"+spotifyId+":"+connectionId+":access");
- const refresh=await encrypt("proxy-refresh-token","spotify:"+spotifyId+":"+connectionId+":refresh");
+ const access=await encrypt(accessToken,"spotify:"+spotifyId+":"+connectionId+":access");
+ const refresh=await encrypt(refreshToken,"spotify:"+spotifyId+":"+connectionId+":refresh");
  await env.DB.prepare("INSERT INTO users(user_id,spotify_user_id,spotify_display_name) VALUES(?,?,?)").bind(userId,spotifyId,"Proxy Test").run();
  await env.DB.prepare("INSERT INTO spotify_connections(connection_id,user_id,spotify_user_id,access_token_ciphertext,access_token_nonce,refresh_token_ciphertext,refresh_token_nonce,encryption_key_version,scopes,access_expires_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
  .bind(connectionId,userId,spotifyId,access.ciphertext,access.nonce,refresh.ciphertext,refresh.nonce,"test-v1","user-read-private playlist-modify-private",now+expiresIn,now).run();
  await env.DB.prepare("INSERT INTO sessions(session_id,session_token_hash,user_id,connection_generation,expires_at,created_at,last_seen_at) SELECT ?,?,?,generation,?,?,? FROM spotify_connections WHERE user_id=?")
  .bind(crypto.randomUUID(),await hash(session),userId,now+3600,now,now,userId).run();
- return session;
+ return returnDetails?{session,userId,spotifyId,connectionId}:session;
 }
 function call(path,{method="GET",token,headers={ },body}={}){
  const h=new Headers({Origin:ORIGIN,...headers});if(token)h.set("Cookie","__Host-st_session="+token);

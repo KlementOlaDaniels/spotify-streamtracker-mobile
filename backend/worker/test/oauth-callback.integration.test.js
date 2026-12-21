@@ -48,7 +48,7 @@ function callbackRequest({ state, binding }) {
   const url = new URL("https://worker.test/oauth/callback");
   url.searchParams.set("code", "mock-authorization-code");
   url.searchParams.set("state", state);
-  return new Request(url, { headers: { Cookie: OAUTH_COOKIE + "=" + binding } });
+  return new Request(url, { redirect: "manual", headers: { Cookie: OAUTH_COOKIE + "=" + binding } });
 }
 
 describe("Spotify OAuth callback integration", () => {

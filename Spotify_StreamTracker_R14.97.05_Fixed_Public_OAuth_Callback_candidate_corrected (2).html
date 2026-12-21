@@ -2376,12 +2376,14 @@ async function handleCallback(){
   if(!verifier||!clientId)throw Error('The Spotify sign-in session could not be completed. Please connect again.');
   const body=new URLSearchParams({client_id:clientId,grant_type:'authorization_code',code,redirect_uri:redirectUri,code_verifier:verifier});
   const data=await exchangeSpotifyAuthorizationCode(body);
-  state.token=data.access_token;localStorage.setItem('sst_access_token',data.access_token);
+  localStorage.setItem('sst_access_token',data.access_token);
   if(data.refresh_token)localStorage.setItem('sst_refresh_token',data.refresh_token);
   localStorage.setItem('sst_expires_at',String(Date.now()+Number(data.expires_in)*1000));
   localStorage.setItem('sst_token_received_at',String(Date.now()));
   localStorage.setItem('sst_token_type',String(data.token_type||'Bearer'));
   if(typeof data.scope==='string')localStorage.setItem('sst_granted_scope',data.scope);
+  // Mark the session connected only after all required token metadata is persisted.
+  state.token=data.access_token;
   history.replaceState({},'',redirectUri);sessionStorage.removeItem('sst_verifier');sessionStorage.removeItem('sst_state');sessionStorage.removeItem('sst_auth_started_at');
   await loadAll();
  }catch(e){notice(e.message);sessionStorage.removeItem('sst_verifier');sessionStorage.removeItem('sst_state');sessionStorage.removeItem('sst_auth_started_at');history.replaceState({},'',redirectUri)}

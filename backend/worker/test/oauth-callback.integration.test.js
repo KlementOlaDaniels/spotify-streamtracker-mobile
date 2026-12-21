@@ -27,6 +27,19 @@ async function encryptVerifier(verifier, transactionId) {
   return { nonce: b64url(nonce), ciphertext: b64url(new Uint8Array(ciphertext)) };
 }
 
+
+async function encryptConnectionToken(value, aad) {
+  const keyBytes = Uint8Array.from(atob(env.TOKEN_ENCRYPTION_KEY), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt"]);
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: nonce, additionalData: encoder.encode(aad) },
+    key,
+    encoder.encode(value)
+  );
+  return { nonce: b64url(nonce), ciphertext: b64url(new Uint8Array(ciphertext)) };
+}
+
 async function createTransaction() {
   const state = "state-" + crypto.randomUUID();
   const binding = "binding-" + crypto.randomUUID();
@@ -117,6 +130,110 @@ describe("Spotify OAuth callback integration", () => {
         "SELECT consumed_at FROM oauth_transactions WHERE transaction_id=?"
       ).bind(tx.transactionId).first();
       expect(transaction.consumed_at).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+
+  it("reconnects an existing Spotify identity, invalidates its old sessions and preserves other accounts", async () => {
+    const spotifyId = "oauth-reconnect-user";
+    const userId = "oauth-reconnect-internal-user";
+    const otherSpotifyId = "oauth-reconnect-other-user";
+    const otherUserId = "oauth-reconnect-other-internal-user";
+    const oldSession = "oauth-reconnect-old-session";
+    const otherSession = "oauth-reconnect-other-session";
+    const now = Math.floor(Date.now() / 1000);
+    const oldConnectionId = crypto.randomUUID();
+    const otherConnectionId = crypto.randomUUID();
+
+    await env.DB.prepare("INSERT INTO users(user_id,spotify_user_id,spotify_display_name) VALUES(?,?,?)")
+      .bind(userId, spotifyId, "Before Reconnect").run();
+    await env.DB.prepare("INSERT INTO users(user_id,spotify_user_id,spotify_display_name) VALUES(?,?,?)")
+      .bind(otherUserId, otherSpotifyId, "Other Account").run();
+
+    for (const account of [
+      { userId, spotifyId, connectionId: oldConnectionId },
+      { userId: otherUserId, spotifyId: otherSpotifyId, connectionId: otherConnectionId }
+    ]) {
+      const access = await encryptConnectionToken("old-access-" + account.spotifyId,
+        "spotify:" + account.spotifyId + ":" + account.connectionId + ":access");
+      const refresh = await encryptConnectionToken("old-refresh-" + account.spotifyId,
+        "spotify:" + account.spotifyId + ":" + account.connectionId + ":refresh");
+      await env.DB.prepare(`INSERT INTO spotify_connections
+        (connection_id,user_id,spotify_user_id,access_token_ciphertext,access_token_nonce,
+         refresh_token_ciphertext,refresh_token_nonce,encryption_key_version,scopes,
+         access_expires_at,generation,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,1,?)`)
+        .bind(account.connectionId, account.userId, account.spotifyId, access.ciphertext,
+          access.nonce, refresh.ciphertext, refresh.nonce, "test-v1", "user-read-private",
+          now + 3600, now).run();
+    }
+
+    for (const session of [
+      { token: oldSession, userId },
+      { token: otherSession, userId: otherUserId }
+    ]) {
+      await env.DB.prepare(`INSERT INTO sessions
+        (session_id,session_token_hash,user_id,connection_generation,expires_at,created_at,last_seen_at)
+        VALUES(?,?,?,?,?,?,?)`)
+        .bind(crypto.randomUUID(), await hash(session.token), session.userId, 1,
+          now + 3600, now, now).run();
+    }
+
+    const tx = await createTransaction();
+    vi.stubGlobal("fetch", vi.fn(async (url, options) => {
+      if (String(url) === "https://accounts.spotify.com/api/token") {
+        expect(new URLSearchParams(options.body).get("code_verifier")).toBe(tx.verifier);
+        return Response.json({
+          access_token: "reconnected-access-token",
+          refresh_token: "reconnected-refresh-token",
+          expires_in: 3600,
+          scope: "user-read-private"
+        });
+      }
+      if (String(url) === "https://api.spotify.com/v1/me") {
+        expect(options.headers.Authorization).toBe("Bearer reconnected-access-token");
+        return Response.json({ id: spotifyId, display_name: "After Reconnect" });
+      }
+      throw new Error("Unexpected outbound URL: " + url);
+    }));
+
+    try {
+      const response = await exports.default.fetch(callbackRequest(tx), env);
+      expect(response.status).toBe(302);
+      const setCookie = response.headers.get("set-cookie") || "";
+      const newSession = setCookie.match(/__Host-st_session=([^;,]+)/)?.[1];
+      expect(newSession).toBeTruthy();
+
+      const connection = await env.DB.prepare(
+        "SELECT connection_id,generation,disconnected_at FROM spotify_connections WHERE user_id=?"
+      ).bind(userId).first();
+      expect(connection.generation).toBe(2);
+      expect(connection.connection_id).not.toBe(oldConnectionId);
+      expect(connection.disconnected_at).toBeNull();
+
+      const oldAuth = await exports.default.fetch(new Request("https://worker.test/auth/me", {
+        headers: { Origin: ORIGIN, Cookie: "__Host-st_session=" + oldSession }
+      }), env);
+      expect(oldAuth.status).toBe(401);
+
+      const newAuth = await exports.default.fetch(new Request("https://worker.test/auth/me", {
+        headers: { Origin: ORIGIN, Cookie: "__Host-st_session=" + newSession }
+      }), env);
+      expect(newAuth.status).toBe(200);
+      expect(await newAuth.json()).toMatchObject({
+        authenticated: true,
+        user: { spotifyUserId: spotifyId, displayName: "After Reconnect" }
+      });
+
+      const otherAuth = await exports.default.fetch(new Request("https://worker.test/auth/me", {
+        headers: { Origin: ORIGIN, Cookie: "__Host-st_session=" + otherSession }
+      }), env);
+      expect(otherAuth.status).toBe(200);
+      expect(await otherAuth.json()).toMatchObject({
+        user: { spotifyUserId: otherSpotifyId, displayName: "Other Account" }
+      });
     } finally {
       vi.unstubAllGlobals();
     }

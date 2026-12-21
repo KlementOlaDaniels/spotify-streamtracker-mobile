@@ -2312,7 +2312,7 @@ async function backendSession(){
  if(response.status===401)return null;
  if(!response.ok)throw Error('StreamTracker authentication service is unavailable (HTTP '+response.status+').');
  const data=await response.json();
- if(!data||data.authenticated!==true||!data.user?.spotifyUserId){['sst_access_token','sst_refresh_token','sst_expires_at','sst_token_received_at','sst_token_type'].forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});return null}
+ if(!data||data.authenticated!==true||!data.user?.spotifyUserId){state.token=null;state.profile=null;['sst_access_token','sst_refresh_token','sst_expires_at','sst_token_received_at','sst_token_type'].forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});return null}
  ['sst_access_token','sst_refresh_token','sst_expires_at','sst_token_received_at','sst_token_type'].forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});
  state.token='session';
  localStorage.setItem('sst_granted_scope',Array.isArray(data.scopes)?data.scopes.join(' '):'');
@@ -6327,6 +6327,7 @@ async function disconnectAndClearLocalData(){
  let shutdownClaim=false;
  try{shutdownClaim=await acquireTrackingLock(disconnectSessionId)}catch(_){shutdownClaim=false}
  if(!shutdownClaim){notice('Disconnect was not completed because another tab may still own live capture, or cross-tab protection is unavailable. Stop tracking in the other tab and retry. No local data was deleted.');return}
+ try{const logout=await fetch(API_ORIGIN+'/auth/logout',{method:'POST',credentials:'include',cache:'no-store'});if(!logout.ok&&logout.status!==401)throw Error('Backend logout returned HTTP '+logout.status+'.')}catch(err){notice('Secure sign-out could not be confirmed. Your local listening data was left untouched. Check your connection and retry.');return}
  const keys=['sst_access_token','sst_refresh_token','sst_expires_at','sst_token_received_at','sst_token_type','sst_granted_scope','sst_snapshot_short_term','sst_snapshot_medium_term','sst_snapshot_long_term','sst_history_short_term','sst_history_medium_term','sst_history_long_term','sst_recent_archive','sst_recent_last_sync','sst_tracker_cursor','sst_tracker_sessions',RECOVERY_VAULT_KEY];
  try{
   await withRecentArchiveWriteLock(()=>{
@@ -6346,7 +6347,8 @@ async function disconnectAndClearLocalData(){
   state.token=null;state.profile=null;state.data={tracks:[],artists:[],recent:[]};state.genres=[];state.recentFetched=0;state.trackingCursor=0;state.recentStorageWarning='';
   state.nowPlayingAuto=false;if(state.nowPlayingTimer)clearTimeout(state.nowPlayingTimer);state.nowPlayingTimer=null;
   auditTrackingResumeState();
-  updateConnection();renderMicroDashboard('songs');render();toast('Local connection data cleared. Other tabs will be notified.');
+  localStorage.setItem('sst_session_disconnected',String(Date.now()));
+  updateConnection();renderMicroDashboard('songs');render();toast('Signed out. Local connection data cleared; other tabs were notified.');
  }catch(error){
   console.warn('Coordinated disconnect cleanup failed:',error);
   notice(state.recentStorageWarning||('Disconnect could not safely clear local connection data. '+String(error&&error.message||error)));

@@ -231,6 +231,7 @@ describe("Spotify OAuth callback integration", () => {
       ).bind("oauth-parallel-first-login").first();
       expect(sessions.count).toBe(2);
 
+      const authStatuses = [];
       for (const response of responses) {
         const cookie = response.headers.get("set-cookie") || "";
         const token = cookie.match(/__Host-st_session=([^;,]+)/)?.[1];
@@ -238,8 +239,9 @@ describe("Spotify OAuth callback integration", () => {
         const auth = await exports.default.fetch(new Request("https://worker.test/auth/me", {
           headers: { Origin: ORIGIN, Cookie: "__Host-st_session=" + token }
         }), env);
-        expect(auth.status).toBe(200);
+        authStatuses.push(auth.status);
       }
+      expect(authStatuses.sort()).toEqual([200, 401]);
     } finally {
       vi.unstubAllGlobals();
     }

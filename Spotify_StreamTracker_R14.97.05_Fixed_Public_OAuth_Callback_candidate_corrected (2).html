@@ -2298,12 +2298,12 @@ async function apiWithResilience(path){
 }
 
 async function backendSession(){
+ ['sst_access_token','sst_refresh_token','sst_expires_at','sst_token_received_at','sst_token_type'].forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});
  const response=await fetch(API_ORIGIN+'/auth/me',{method:'GET',credentials:'include',cache:'no-store',headers:{'Accept':'application/json'}});
- if(response.status===401)return null;
+ if(response.status===401){state.token=null;state.profile=null;return null;}
  if(!response.ok)throw Error('StreamTracker authentication service is unavailable (HTTP '+response.status+').');
  const data=await response.json();
- if(!data||data.authenticated!==true||!data.user?.spotifyUserId){state.token=null;state.profile=null;['sst_access_token','sst_refresh_token','sst_expires_at','sst_token_received_at','sst_token_type'].forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});return null}
- ['sst_access_token','sst_refresh_token','sst_expires_at','sst_token_received_at','sst_token_type'].forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});
+ if(!data||data.authenticated!==true||!data.user?.spotifyUserId){state.token=null;state.profile=null;return null}
  state.token='session';
  localStorage.setItem('sst_granted_scope',Array.isArray(data.scopes)?data.scopes.join(' '):'');
  state.profile={id:data.user.spotifyUserId,display_name:data.user.displayName||''};
@@ -6352,7 +6352,7 @@ $('disconnectBtn').onclick=disconnectAndClearLocalData;
 renderMicroDashboard('songs');
 setInterval(refreshPlaylistRotationDisplay,60000); // Display-only refresh; no Spotify API request.
 // R14.96.46: removed the five-minute automatic Spotify playlist-rotation cycle. Manual Run automation remains available.
-(async()=>{try{await recoverOrphanedTrackingSessions()}catch(err){state.trackingStorageWarning='Atomic IndexedDB coordination is unavailable; live capture will remain blocked until browser storage is available.'}auditTrackingResumeState();await handleCallback();if(!state.token&&await ensureToken())await loadAll();else{updateConnection();render()}if(state.token&&hasNowPlayingScope()){renderNowPlaying('Automatic monitoring is off. Use Check now only when needed.');}})();
+(async()=>{try{await recoverOrphanedTrackingSessions()}catch(err){state.trackingStorageWarning='Atomic IndexedDB coordination is unavailable; live capture will remain blocked until browser storage is available.'}auditTrackingResumeState();await handleCallback();if(!state.token){updateConnection();render()}if(state.token&&hasNowPlayingScope()){renderNowPlaying('Automatic monitoring is off. Use Check now only when needed.');}})();
 </script>
 <!-- R14.96.67: Removes stale Now Playing automatic-monitor UI references; manual Check now only. -->
 </body>

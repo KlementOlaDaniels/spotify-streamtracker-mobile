@@ -94,7 +94,8 @@ async function callback(request, env) {
   const meResponse = await fetch("https://api.spotify.com/v1/me", { headers:{ Authorization:`Bearer ${tokens.access_token}` } });
   const me = await meResponse.json();
   if (!meResponse.ok || !me.id) return json({ error:"Spotify identity verification failed" }, 502);
-  const userId = crypto.randomUUID(), connectionId = crypto.randomUUID(), now = Math.floor(Date.now()/1000);
+  const existingUser = await env.DB.prepare("SELECT user_id FROM users WHERE spotify_user_id=? LIMIT 1").bind(me.id).first();
+  const userId = existingUser?.user_id || crypto.randomUUID(), connectionId = crypto.randomUUID(), now = Math.floor(Date.now()/1000);
   const access = await encrypt(env, tokens.access_token, `spotify:${me.id}:${connectionId}:access`);
   const refresh = await encrypt(env, tokens.refresh_token, `spotify:${me.id}:${connectionId}:refresh`);
   const sessionToken = randomToken(32), sessionId = crypto.randomUUID();

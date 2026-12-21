@@ -85,7 +85,7 @@ async function principal(request, env) {
   if (!raw) return null;
   const hash = await sha256(raw);
   const now = Math.floor(Date.now() / 1000);
-  const row = await env.DB.prepare(`SELECT s.session_id,s.user_id,u.spotify_user_id,u.spotify_display_name
+  const row = await env.DB.prepare(`SELECT s.session_id,s.user_id,u.spotify_user_id,u.spotify_display_name,c.scopes
     FROM sessions s
     JOIN users u ON u.user_id=s.user_id
     JOIN spotify_connections c ON c.user_id=u.user_id AND c.spotify_user_id=u.spotify_user_id
@@ -101,6 +101,7 @@ async function principal(request, env) {
     userId: row.user_id,
     spotifyUserId: row.spotify_user_id,
     displayName: row.spotify_display_name,
+    scopes: row.scopes || "",
     isAdmin: !!admin,
     sessionId: row.session_id
   };
@@ -304,6 +305,92 @@ async function callback(request, env) {
   responseHeaders.append("Set-Cookie", clearOAuthBindingCookie());
   return new Response(null, { status: 302, headers: responseHeaders });
 }
+
+// R14.97.08 authenticated Spotify proxy and server-side token lifecycle.
+const SPOTIFY_API_ORIGIN="https://api.spotify.com", SPOTIFY_BODY_LIMIT=1048576;
+const REFRESH_SKEW_SECONDS=120, REFRESH_LEASE_SECONDS=20;
+function spotifyRoute(pathname,method){
+ if(pathname.includes("%")||pathname.includes("\\")||pathname.includes("//")||pathname.split("/").some(x=>x==="."||x===".."||!x))return false;
+ const p=pathname.replace(/\/+$/,"")||"/";
+ if(method==="GET")return p==="/me"||p==="/me/top/tracks"||p==="/me/top/artists"||p==="/me/player/currently-playing"||p==="/me/player/recently-played"||p==="/me/playlists"||/^\/playlists\/[A-Za-z0-9]+$/.test(p)||/^\/playlists\/[A-Za-z0-9]+\/items$/.test(p);
+ return /^\/playlists\/[A-Za-z0-9]+\/items$/.test(p)&&["POST","PUT","DELETE"].includes(method);
+}
+async function decryptToken(env,ciphertext,nonce,aad){
+ const key=await encryptionKey(env);
+ const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:fromB64url(nonce),additionalData:encoder.encode(aad)},key,fromB64url(ciphertext));
+ return new TextDecoder().decode(plain);
+}
+async function loadConnection(env,p){
+ return env.DB.prepare("SELECT connection_id,spotify_user_id,access_token_ciphertext,access_token_nonce,refresh_token_ciphertext,refresh_token_nonce,encryption_key_version,scopes,access_expires_at,generation,refresh_lease_until,refresh_lease_token,disconnected_at FROM spotify_connections WHERE user_id=? AND spotify_user_id=? AND disconnected_at IS NULL LIMIT 1").bind(p.userId,p.spotifyUserId).first();
+}
+async function refreshSpotifyConnection(env,p,observed){
+ const now=Math.floor(Date.now()/1000),leaseToken=randomToken(24);
+ const claim=await env.DB.prepare("UPDATE spotify_connections SET refresh_lease_until=?,refresh_lease_token=? WHERE user_id=? AND connection_id=? AND generation=? AND disconnected_at IS NULL AND (refresh_lease_until IS NULL OR refresh_lease_until<?)").bind(now+REFRESH_LEASE_SECONDS,leaseToken,p.userId,observed.connection_id,observed.generation,now).run();
+ if(!claim.meta?.changes){
+  for(let i=0;i<8;i++){await new Promise(r=>setTimeout(r,150));const c=await loadConnection(env,p);if(!c)return {error:"reconnect",status:401};if(c.access_expires_at>Math.floor(Date.now()/1000)+30)return {connection:c}}
+  return {error:"refresh_busy",status:503};
+ }
+ try{
+  const refreshToken=await decryptToken(env,observed.refresh_token_ciphertext,observed.refresh_token_nonce,"spotify:"+p.spotifyUserId+":"+observed.connection_id+":refresh");
+  const response=await fetch("https://accounts.spotify.com/api/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:env.SPOTIFY_CLIENT_ID,grant_type:"refresh_token",refresh_token:refreshToken})});
+  let tokens={};try{tokens=await response.json()}catch(_){}
+  if(!response.ok||!tokens.access_token||!Number.isFinite(Number(tokens.expires_in))){
+   if(response.status===400&&tokens.error==="invalid_grant"){
+    const at=Math.floor(Date.now()/1000);
+    await env.DB.batch([
+     env.DB.prepare("UPDATE spotify_connections SET disconnected_at=?,refresh_lease_until=NULL,refresh_lease_token=NULL,updated_at=? WHERE user_id=? AND connection_id=? AND generation=? AND refresh_lease_token=?").bind(at,at,p.userId,observed.connection_id,observed.generation,leaseToken),
+     env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL").bind(at,p.userId)
+    ]);
+    await audit(env,p.userId,"spotify_refresh_invalid_grant",p.userId,"failure");return {error:"reconnect",status:401};
+   }
+   return {error:"refresh_failed",status:response.status===429?429:response.status>=500?503:502,retryAfter:response.headers.get("Retry-After")};
+  }
+  const access=await encrypt(env,tokens.access_token,"spotify:"+p.spotifyUserId+":"+observed.connection_id+":access");
+  const refresh=tokens.refresh_token?await encrypt(env,tokens.refresh_token,"spotify:"+p.spotifyUserId+":"+observed.connection_id+":refresh"):{ciphertext:observed.refresh_token_ciphertext,nonce:observed.refresh_token_nonce};
+  const at=Math.floor(Date.now()/1000);
+  const saved=await env.DB.prepare("UPDATE spotify_connections SET access_token_ciphertext=?,access_token_nonce=?,refresh_token_ciphertext=?,refresh_token_nonce=?,access_expires_at=?,scopes=?,updated_at=?,refresh_lease_until=NULL,refresh_lease_token=NULL WHERE user_id=? AND connection_id=? AND generation=? AND refresh_lease_token=? AND disconnected_at IS NULL").bind(access.ciphertext,access.nonce,refresh.ciphertext,refresh.nonce,at+Number(tokens.expires_in),typeof tokens.scope==="string"?tokens.scope:observed.scopes,at,p.userId,observed.connection_id,observed.generation,leaseToken).run();
+  if(!saved.meta?.changes)return {error:"refresh_race",status:503};
+  return {connection:await loadConnection(env,p)};
+ }finally{
+  await env.DB.prepare("UPDATE spotify_connections SET refresh_lease_until=NULL,refresh_lease_token=NULL WHERE user_id=? AND connection_id=? AND generation=? AND refresh_lease_token=?").bind(p.userId,observed.connection_id,observed.generation,leaseToken).run();
+ }
+}
+async function spotifyProxy(request,env,p,url){
+ const raw=url.pathname.slice("/spotify/".length);
+ if(!raw||raw.startsWith("/")||raw.includes("?")||raw.includes("#")||/%2f|%5c|%2e|%00/i.test(raw)||raw.includes("\\")||raw.includes("//"))return json({error:"Invalid Spotify resource path"},400,cors(request,env));
+ let decoded;try{decoded=raw.split("/").map(decodeURIComponent).join("/")}catch(_){return json({error:"Invalid Spotify resource path"},400,cors(request,env))}
+ if(decoded.split("/").some(x=>!x||x==="."||x==="..")||!spotifyRoute("/"+decoded,request.method))return json({error:"Spotify route or method is not allowed"},404,cors(request,env));
+ if(request.headers.has("Authorization"))return json({error:"Caller Authorization headers are not accepted"},400,cors(request,env));
+ let body;
+ if(["POST","PUT","DELETE"].includes(request.method)){
+  if(Number(request.headers.get("Content-Length")||0)>SPOTIFY_BODY_LIMIT)return json({error:"Request body is too large"},413,cors(request,env));
+  if((request.headers.get("Content-Type")||"").split(";")[0].trim().toLowerCase()!=="application/json")return json({error:"Content-Type must be application/json"},415,cors(request,env));
+  body=await request.arrayBuffer();if(body.byteLength>SPOTIFY_BODY_LIMIT)return json({error:"Request body is too large"},413,cors(request,env));
+  try{if(body.byteLength)JSON.parse(new TextDecoder().decode(body))}catch(_){return json({error:"Request body must contain valid JSON"},400,cors(request,env))}
+ }
+ let connection=await loadConnection(env,p);if(!connection)return json({error:"Spotify connection requires reconnection"},401,cors(request,env));
+ if(connection.access_expires_at<=Math.floor(Date.now()/1000)+REFRESH_SKEW_SECONDS){
+  const r=await refreshSpotifyConnection(env,p,connection);
+  if(!r.connection){const h={...cors(request,env)};if(r.retryAfter)h["retry-after"]=r.retryAfter;return json({error:r.error==="reconnect"?"Spotify authorization expired; reconnect required":"Spotify token refresh unavailable"},r.status||502,h)}
+  connection=r.connection;
+ }
+ let token=await decryptToken(env,connection.access_token_ciphertext,connection.access_token_nonce,"spotify:"+p.spotifyUserId+":"+connection.connection_id+":access");
+ const target=new URL("/v1/"+decoded,SPOTIFY_API_ORIGIN);target.search=url.search;
+ const send=()=>fetch(target.toString(),{method:request.method,headers:{Authorization:"Bearer "+token,...(body?{"content-type":"application/json"}:{})},...(body?{body}:{})});
+ let upstream=await send();
+ if(upstream.status===401){
+  const current=await loadConnection(env,p);if(!current)return json({error:"Spotify connection requires reconnection"},401,cors(request,env));
+  const r=await refreshSpotifyConnection(env,p,current);
+  if(!r.connection){const h={...cors(request,env)};if(r.retryAfter)h["retry-after"]=r.retryAfter;return json({error:"Spotify authorization expired; reconnect required"},r.status||401,h)}
+  token=await decryptToken(env,r.connection.access_token_ciphertext,r.connection.access_token_nonce,"spotify:"+p.spotifyUserId+":"+r.connection.connection_id+":access");
+  upstream=await send();
+ }
+ const headers=new Headers({...cors(request,env),"cache-control":"no-store","x-content-type-options":"nosniff"});
+ for(const name of ["content-type","retry-after"]){const v=upstream.headers.get(name);if(v)headers.set(name,v)}
+ if([204,205,304].includes(upstream.status))return new Response(null,{status:upstream.status,headers});
+ return new Response(await upstream.arrayBuffer(),{status:upstream.status,headers});
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -316,7 +403,7 @@ export default {
         status: 204,
         headers: {
           ...headers,
-          "access-control-allow-methods": "GET,POST,OPTIONS",
+          "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
           "access-control-allow-headers": "content-type",
           "access-control-max-age": "86400"
         }
@@ -339,6 +426,7 @@ export default {
           ? json({
               authenticated: true,
               user: { spotifyUserId: p.spotifyUserId, displayName: p.displayName },
+              scopes: p.scopes.split(/\s+/).filter(Boolean),
               role: p.isAdmin ? "main_admin" : "user"
             }, 200, headers)
           : json({ authenticated: false }, 401, headers);
@@ -353,6 +441,11 @@ export default {
           await audit(env, p.userId, "logout", p.userId, "success");
         }
         return json({ ok: true }, 200, { ...headers, "set-cookie": clearCookie() });
+      }
+      if (path.startsWith("/spotify/")) {
+        const p = await principal(request, env);
+        if (!p) return json({ error: "Authentication required" }, 401, headers);
+        return spotifyProxy(request, env, p, url);
       }
       if (path === "/admin/status" && request.method === "GET") {
         const p = await principal(request, env);

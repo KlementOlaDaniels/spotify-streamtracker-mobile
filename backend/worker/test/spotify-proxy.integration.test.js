@@ -12,14 +12,14 @@ async function encrypt(value,aad){
  const ciphertext=await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce,additionalData:encoder.encode(aad)},key,encoder.encode(value));
  return {ciphertext:b64url(new Uint8Array(ciphertext)),nonce:b64url(nonce)};
 }
-async function seed(){
+async function seed({expiresIn=3600}={}){
  const userId="proxy-user-"+crypto.randomUUID(),spotifyId="proxy-spotify-"+crypto.randomUUID();
  const connectionId=crypto.randomUUID(),session="proxy-session-"+crypto.randomUUID(),now=Math.floor(Date.now()/1000);
  const access=await encrypt("proxy-access-token","spotify:"+spotifyId+":"+connectionId+":access");
  const refresh=await encrypt("proxy-refresh-token","spotify:"+spotifyId+":"+connectionId+":refresh");
  await env.DB.prepare("INSERT INTO users(user_id,spotify_user_id,spotify_display_name) VALUES(?,?,?)").bind(userId,spotifyId,"Proxy Test").run();
  await env.DB.prepare("INSERT INTO spotify_connections(connection_id,user_id,spotify_user_id,access_token_ciphertext,access_token_nonce,refresh_token_ciphertext,refresh_token_nonce,encryption_key_version,scopes,access_expires_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)")
- .bind(connectionId,userId,spotifyId,access.ciphertext,access.nonce,refresh.ciphertext,refresh.nonce,"test-v1","user-read-private playlist-modify-private",now+3600,now).run();
+ .bind(connectionId,userId,spotifyId,access.ciphertext,access.nonce,refresh.ciphertext,refresh.nonce,"test-v1","user-read-private playlist-modify-private",now+expiresIn,now).run();
  await env.DB.prepare("INSERT INTO sessions(session_id,session_token_hash,user_id,connection_generation,expires_at,created_at,last_seen_at) SELECT ?,?,?,generation,?,?,? FROM spotify_connections WHERE user_id=?")
  .bind(crypto.randomUUID(),await hash(session),userId,now+3600,now,now,userId).run();
  return session;
@@ -46,6 +46,35 @@ describe("Spotify API proxy integration",()=>{
   expect((await call("/spotify/me%2fplaylists",{token})).status).toBe(400);
   expect((await call("/spotify/playlists/abc123/items",{method:"PATCH",token})).status).toBe(404);
   expect((await call("/spotify/me",{token,headers:{Authorization:"Bearer attacker"}})).status).toBe(400);
+ });
+
+ it("coalesces concurrent expired-token refreshes and reuses the persisted rotated token",async()=>{
+  const expiredToken=await seed({expiresIn:-60});
+  let refreshCalls=0,apiCalls=0;
+  const spy=vi.fn(async(url,options)=>{
+   const target=String(url);
+   if(target==="https://accounts.spotify.com/api/token"){
+    refreshCalls++;
+    await new Promise(resolve=>setTimeout(resolve,60));
+    return Response.json({access_token:"proxy-refreshed-access",refresh_token:"proxy-rotated-refresh",expires_in:3600,token_type:"Bearer"});
+   }
+   if(target==="https://api.spotify.com/v1/me"){
+    apiCalls++;
+    expect(options.headers.Authorization).toBe("Bearer proxy-refreshed-access");
+    return Response.json({id:"spotify-refreshed-ok"});
+   }
+   throw new Error("Unexpected upstream URL: "+target);
+  });
+  vi.stubGlobal("fetch",spy);
+  try{
+   const responses=await Promise.all([
+    call("/spotify/me",{token:expiredToken}),
+    call("/spotify/me",{token:expiredToken})
+   ]);
+   expect(responses.map(r=>r.status)).toEqual([200,200]);
+   expect(refreshCalls).toBe(1);
+   expect(apiCalls).toBe(2);
+  }finally{vi.unstubAllGlobals()}
  });
  it("rejects unauthenticated proxy access",async()=>{
   expect((await call("/spotify/me")).status).toBe(401);

@@ -12,7 +12,7 @@ async function encrypt(value,aad){
  const ciphertext=await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce,additionalData:encoder.encode(aad)},key,encoder.encode(value));
  return {ciphertext:b64url(new Uint8Array(ciphertext)),nonce:b64url(nonce)};
 }
-async function seed({expiresIn=3600}={}){
+async function seed({expiresIn=3600,accessToken="proxy-access-token",refreshToken="proxy-refresh-token",returnDetails=false}={}){
  const userId="proxy-user-"+crypto.randomUUID(),spotifyId="proxy-spotify-"+crypto.randomUUID();
  const connectionId=crypto.randomUUID(),session="proxy-session-"+crypto.randomUUID(),now=Math.floor(Date.now()/1000);
  const access=await encrypt("proxy-access-token","spotify:"+spotifyId+":"+connectionId+":access");
@@ -110,6 +110,39 @@ describe("Spotify API proxy integration",()=>{
    expect(responses.map(r=>r.status)).toEqual([200,200]);
    expect(refreshCalls).toBe(1);
    expect(apiCalls).toBe(4);
+  }finally{vi.unstubAllGlobals()}
+ });
+ it("logout revokes only the current browser session",async()=>{
+  const session=await seed();
+  const logout=await call("/auth/logout",{method:"POST",token:session});
+  expect(logout.status).toBe(200);
+  expect(logout.headers.get("set-cookie")).toContain("Max-Age=0");
+  expect((await call("/auth/me",{token:session})).status).toBe(401);
+  expect((await call("/spotify/me",{token:session})).status).toBe(401);
+ });
+ it("rejects an old session after the Spotify connection generation changes",async()=>{
+  const account=await seed({returnDetails:true});
+  await env.DB.prepare("UPDATE spotify_connections SET generation=generation+1 WHERE user_id=? AND connection_id=?").bind(account.userId,account.connectionId).run();
+  expect((await call("/auth/me",{token:account.session})).status).toBe(401);
+  expect((await call("/spotify/me",{token:account.session})).status).toBe(401);
+ });
+ it("isolates Spotify access tokens between two authenticated accounts",async()=>{
+  const first=await seed({accessToken:"account-one-access"});
+  const second=await seed({accessToken:"account-two-access"});
+  const seen=[];
+  const spy=vi.fn(async(url,options)=>{
+   seen.push(options.headers.Authorization);
+   return Response.json({id:"isolated"});
+  });
+  vi.stubGlobal("fetch",spy);
+  try{
+   const [a,b]=await Promise.all([
+    call("/spotify/me",{token:first}),
+    call("/spotify/me",{token:second})
+   ]);
+   expect(a.status).toBe(200);
+   expect(b.status).toBe(200);
+   expect(seen.sort()).toEqual(["Bearer account-one-access","Bearer account-two-access"].sort());
   }finally{vi.unstubAllGlobals()}
  });
  it("rejects unauthenticated proxy access",async()=>{

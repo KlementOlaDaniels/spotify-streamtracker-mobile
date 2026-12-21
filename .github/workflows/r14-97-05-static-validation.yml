@@ -126,3 +126,58 @@ jobs:
           if not all(checks.values()):
               raise SystemExit(1)
           PY
+
+      - name: Verify playlist rotation safety invariants
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const vm = require('vm');
+          const source = fs.readFileSync('Spotify_StreamTracker_R14.97.05_Fixed_Public_OAuth_Callback_candidate_corrected (2).html', 'utf8');
+          const start = source.indexOf('const PLAYLIST_ROTATION_KEY=');
+          const end = source.indexOf('function readPlaylistRotationStore()', start);
+          if (start < 0 || end < 0) throw new Error('Playlist rotation pure logic block not found');
+          const pure = source.slice(start, end);
+          const tests = `
+            const now = Date.UTC(2026, 11, 21);
+            const base = {
+              playlistId:'playlist-test', periodKey:'seven_days', capacity:20,
+              enabled:true, removalAutomationConfirmed:true, cycleStartedAt:now-8*86400000,
+              lastAdditionAt:now-8*86400000, pendingAdditions:[]
+            };
+            const entry = (origin, extra={}) => ({
+              uri:'spotify:track:unique'+origin, addedAt:now-8*86400000,
+              placementOrigin:origin, placementPeriodKey:'seven_days',
+              placementExpiresAt:now-86400000, protected:false, eligible:true,
+              status:'active', ...extra
+            });
+            const plan = entries => planPlaylistRotation({playlists:[{...base,entries}]}, now);
+            const mustRetain = [
+              ['manual provenance', entry('manual')],
+              ['existing provenance', entry('existing')],
+              ['unknown provenance', entry('unknown')],
+              ['protected automatic placement', entry('automatic',{protected:true})],
+              ['ineligible automatic placement', entry('automatic',{eligible:false})],
+              ['unsupported placement period', entry('automatic',{placementPeriodKey:'unsupported'})],
+              ['missing placement period', entry('automatic',{placementPeriodKey:null})],
+              ['Top Up already available', entry('automatic',{topUpAvailable:true})]
+            ];
+            for (const [label, item] of mustRetain) {
+              if (plan([item]).removals.length !== 0) throw new Error('Unsafe removal: '+label);
+              console.log('PASS - retained '+label);
+            }
+            const duplicate = entry('automatic');
+            if (plan([duplicate,{...duplicate}]).removals.length !== 0) throw new Error('Duplicate URI was scheduled for removal');
+            console.log('PASS - duplicate URI is retained');
+            const expired = entry('automatic');
+            if (plan([expired]).removals.length !== 1) throw new Error('Unique expired automatic placement was not scheduled');
+            console.log('PASS - unique expired automatic placement is scheduled');
+            const notExpired = entry('automatic',{placementExpiresAt:now+86400000});
+            if (plan([notExpired]).removals.length !== 0) throw new Error('Unexpired automatic placement was scheduled');
+            console.log('PASS - unexpired automatic placement is retained');
+            const unconfirmed = planPlaylistRotation({playlists:[{...base,removalAutomationConfirmed:false,entries:[expired]}]},now);
+            if (unconfirmed.removals.length !== 0) throw new Error('Removal without explicit confirmation was scheduled');
+            console.log('PASS - removal requires explicit confirmation');
+          `;
+          vm.runInNewContext(pure + tests);
+          NODE

@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { env, exports } from "cloudflare:workers";
 
 const ORIGIN="https://tracker.example.test";
@@ -29,6 +29,8 @@ function call(path,{method="GET",token,headers={ },body}={}){
  return exports.default.fetch(new Request("https://worker.test"+path,{method,headers:h,body}),env);
 }
 describe("Spotify API proxy integration",()=>{
+ beforeEach(()=>vi.spyOn(console,"log").mockImplementation(()=>{}));
+ afterEach(()=>vi.restoreAllMocks());
  let token;
  beforeAll(async()=>{token=await seed()});
  it("rejects playlist mutations from unapproved origins before contacting Spotify",async()=>{

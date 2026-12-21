@@ -14,3 +14,6 @@ SPOTIFY_REDIRECT_URI = "https://api.klementoladaniels.com/oauth/callback"
 # Exact origin of the GitHub Pages custom-domain frontend.
 ALLOWED_ORIGINS = "https://klementoladaniels.com"
 ENCRYPTION_KEY_VERSION = "v1"
+
+[triggers]
+crons = ["17 3 * * *"]

@@ -68,7 +68,9 @@ jobs:
           const cases = [
             {name:'production root', location:{hostname:'klementoladaniels.github.io',pathname:'/spotify-streamtracker-mobile/',origin:'https://klementoladaniels.github.io'}, expected:'https://klementoladaniels.github.io/spotify-streamtracker-mobile/'},
             {name:'production nested path', location:{hostname:'klementoladaniels.github.io',pathname:'/spotify-streamtracker-mobile/nested/',origin:'https://klementoladaniels.github.io'}, expected:'https://klementoladaniels.github.io/spotify-streamtracker-mobile/'},
-            {name:'localhost development', location:{hostname:'localhost',pathname:'/spotify-streamtracker-mobile/',origin:'http://localhost:8080'}, expected:'http://localhost:8080/spotify-streamtracker-mobile/'}
+            {name:'localhost development', location:{hostname:'localhost',pathname:'/spotify-streamtracker-mobile/',origin:'http://localhost:8080'}, expected:'http://localhost:8080/spotify-streamtracker-mobile/'},
+            {name:'unrelated HTTPS host', location:{hostname:'example.com',pathname:'/app/',origin:'https://example.com'}, expected:'https://example.com/app/'},
+            {name:'production host with lookalike path', location:{hostname:'klementoladaniels.github.io',pathname:'/spotify-streamtracker-mobile-evil/',origin:'https://klementoladaniels.github.io'}, expected:'https://klementoladaniels.github.io/spotify-streamtracker-mobile-evil/'}
           ];
           for (const test of cases) {
             const context = {location:test.location};
@@ -91,6 +93,8 @@ jobs:
               "registered application path": "const PUBLIC_APP_PATH='/spotify-streamtracker-mobile/'" in s,
               "shared redirect URI in authorization": "redirect_uri:redirectUri" in s,
               "shared redirect URI in token exchange": "redirect_uri:redirectUri,code_verifier:verifier" in s,
+              "redirect URI shown in settings from shared value": "$('redirectUri').textContent=redirectUri" in s,
+              "copy action uses shared redirect value": "writeText(redirectUri)" in s,
               "PKCE S256": "code_challenge_method:'S256'" in s,
               "cryptographically derived PKCE challenge": "b64url(await sha256(verifier))" in s,
               "random verifier and CSRF state": "verifier=randomString(48)" in s and "csrf=randomString(16)" in s,

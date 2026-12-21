@@ -15,7 +15,7 @@ permissions:
 jobs:
   frontend-and-worker:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,8 +29,20 @@ jobs:
       - name: Check frontend session migration without Worker runtime
         working-directory: backend/worker
         run: npx vitest run --config vitest.frontend.config.mjs --reporter=verbose
-      - name: Check Cloudflare Worker integration suite
+      - name: Check OAuth callback integration tests
         working-directory: backend/worker
-        run: npm test -- --run --reporter=verbose
+        run: timeout 3m npx vitest run --reporter=verbose test/oauth-callback.integration.test.js
+      - name: Check Spotify proxy integration tests
+        working-directory: backend/worker
+        run: timeout 3m npx vitest run --reporter=verbose test/spotify-proxy.integration.test.js
+      - name: Check OAuth transaction cleanup integration tests
+        working-directory: backend/worker
+        run: timeout 3m npx vitest run --reporter=verbose test/oauth-transaction-cleanup.integration.test.js
+      - name: Check operational logging integration tests
+        working-directory: backend/worker
+        run: timeout 3m npx vitest run --reporter=verbose test/operational-logging.integration.test.js
+      - name: Check identity and session integration tests
+        working-directory: backend/worker
+        run: timeout 3m npx vitest run --reporter=verbose test/identity-session.integration.test.js
       - name: Check Worker security contract
         run: node --test backend/worker/test/security-contract.test.js

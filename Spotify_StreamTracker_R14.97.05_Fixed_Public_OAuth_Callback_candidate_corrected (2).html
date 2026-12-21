@@ -2817,7 +2817,7 @@ async function runLocalReleaseChecks(){
  add('File export capability',blobOK?'PASS':'WARNING',blobOK?'Blob URL creation and cleanup succeeded.':'Blob URL export capability is unavailable.');
  add('Network API capability',typeof fetch==='function'&&typeof AbortController==='function'?'PASS':'WARNING',
   typeof fetch==='function'&&typeof AbortController==='function'?'Fetch and request cancellation APIs are available.':'Fetch or AbortController is unavailable.');
- add('Spotify configuration',API==='https://api.spotify.com/v1'&&scopes.includes('user-read-recently-played')?'PASS':'FAIL',
+ add('Spotify configuration',API_ORIGIN==='https://api.klementoladaniels.com'&&scopes.includes('user-read-recently-played')?'PASS':'FAIL',
   'Configured API base and requested recent-play scope were inspected locally; no Spotify request was made.');
  add('Redirect URI availability',typeof redirectUri==='string'&&/^https?:/.test(redirectUri)?'PASS':'WARNING',
   'Current page redirect URI: '+String(redirectUri||'unavailable'));

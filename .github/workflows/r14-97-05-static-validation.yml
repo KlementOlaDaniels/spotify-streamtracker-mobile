@@ -127,6 +127,11 @@ jobs:
               raise SystemExit(1)
           PY
 
+      - name: Verify weekly Submission and Top Up acceptance sequence
+        shell: bash
+        run: |
+          node tests/weekly-cycle-acceptance-contract.test.js
+
       - name: Verify playlist rotation safety invariants
         shell: bash
         run: |

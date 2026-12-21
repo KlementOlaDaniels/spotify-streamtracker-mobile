@@ -310,7 +310,7 @@ async function callback(request, env) {
 const SPOTIFY_API_ORIGIN="https://api.spotify.com", SPOTIFY_BODY_LIMIT=1048576;
 const REFRESH_SKEW_SECONDS=120, REFRESH_LEASE_SECONDS=20;
 function spotifyRoute(pathname,method){
- if(pathname.includes("%")||pathname.includes("\\")||pathname.includes("//")||pathname.split("/").some(x=>x==="."||x===".."||!x))return false;
+ if(pathname.includes("%")||pathname.includes("\\")||pathname.includes("//")||pathname.split("/").slice(1).some(x=>x==="."||x===".."||!x))return false;
  const p=pathname.replace(/\/+$/,"")||"/";
  if(method==="GET")return p==="/me"||p==="/me/top/tracks"||p==="/me/top/artists"||p==="/me/player/currently-playing"||p==="/me/player/recently-played"||p==="/me/playlists"||/^\/playlists\/[A-Za-z0-9]+$/.test(p)||/^\/playlists\/[A-Za-z0-9]+\/items$/.test(p);
  return /^\/playlists\/[A-Za-z0-9]+\/items$/.test(p)&&["POST","PUT","DELETE"].includes(method);

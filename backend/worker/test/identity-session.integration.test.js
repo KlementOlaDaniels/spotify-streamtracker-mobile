@@ -7,7 +7,7 @@ const ADMIN_SPOTIFY_ID = "31kpgwgqg83rifo0fa3mj4yj";
 async function hash(value) {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return btoa(String.fromCharCode(...new Uint8Array(bytes)))
-    .replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+    .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
 }
 
 async function seedIdentity({ userId, spotifyId, token, isAdmin = false, generation = 1 }) {
@@ -28,7 +28,7 @@ async function seedIdentity({ userId, spotifyId, token, isAdmin = false, generat
     VALUES(?,?,?,?,?,?,?)`)
     .bind(crypto.randomUUID(),await hash(token),userId,generation,now+3600,now,now).run();
   if (isAdmin) {
-    await env.DB.prepare("INSERT INTO admin_allowlist(spotify_user_id,role) VALUES(?,'main_admin')")
+    await env.DB.prepare("INSERT INTO admin_allowlist(spotify_user_id,role) VALUES(?,'main_admin') ON CONFLICT(spotify_user_id) DO UPDATE SET role=excluded.role")
       .bind(spotifyId).run();
   }
   return token;

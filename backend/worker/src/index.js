@@ -371,6 +371,7 @@ async function spotifyProxy(request,env,p,url){
  let decoded;try{decoded=raw.split("/").map(decodeURIComponent).join("/")}catch(_){return json({error:"Invalid Spotify resource path"},400,cors(request,env))}
  if(decoded.split("/").some(x=>!x||x==="."||x==="..")||!spotifyRoute("/"+decoded,request.method))return json({error:"Spotify route or method is not allowed"},404,cors(request,env));
  if(request.headers.has("Authorization"))return json({error:"Caller Authorization headers are not accepted"},400,cors(request,env));
+ if(["POST","PUT","DELETE"].includes(request.method)&&!allowedOrigin(request,env))return json({error:"Origin is not allowed"},403);
  let body;
  if(["POST","PUT","DELETE"].includes(request.method)){
   if(Number(request.headers.get("Content-Length")||0)>SPOTIFY_BODY_LIMIT)return json({error:"Request body is too large"},413,cors(request,env));

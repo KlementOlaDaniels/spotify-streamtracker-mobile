@@ -112,7 +112,7 @@ async function callback(request, env) {
       .bind(sessionId,await sha256(sessionToken),userId,now+SESSION_SECONDS,now,now)
   ]);
   const origin = (env.ALLOWED_ORIGINS || "").split(",").map(x=>x.trim()).find(Boolean);
-  return new Response(null,{status:302,headers:{Location:origin || "/", "Set-Cookie":cookieHeader(sessionToken), "Set-Cookie-2":clearOAuthBindingCookie()}});
+  const responseHeaders = new Headers({ Location: origin || "/" });\n  responseHeaders.append("Set-Cookie", cookieHeader(sessionToken));\n  responseHeaders.append("Set-Cookie", clearOAuthBindingCookie());\n  return new Response(null,{status:302,headers:responseHeaders});
 }
 export default {
  async fetch(request, env) {

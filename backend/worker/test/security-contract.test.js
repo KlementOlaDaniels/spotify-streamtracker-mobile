@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const assert = require("node:assert/strict");
 const worker = fs.readFileSync("backend/worker/src/index.js", "utf8");
 const migration = fs.readFileSync("backend/migrations/0003_phase1_oauth_browser_session_binding.sql", "utf8");
+const adminMigration = fs.readFileSync("backend/migrations/0002_phase1_main_admin_allowlist.sql", "utf8");
 
 const checks = [
   ["OAuth creates an independent browser-binding nonce", /browserBinding\s*=\s*randomToken\(32\)/],
@@ -23,7 +24,7 @@ const checks = [
 checks.push(["Main Admin allowlist uses the verified Spotify user ID", /31kpgwgqg83rifo0fa3mj4yj/]);
 
 for (const [label, pattern] of checks) {
-  const target = label.startsWith("Migration") || label.startsWith("Main Admin") ? migration : worker;
+  const target = label.startsWith("Main Admin") ? adminMigration : label.startsWith("Migration") ? migration : worker;
   if (label === "No undefined cookieValue helper remains") {
     assert.doesNotMatch(target, pattern, label);
   } else {

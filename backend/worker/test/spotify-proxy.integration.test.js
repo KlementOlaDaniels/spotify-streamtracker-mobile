@@ -197,6 +197,8 @@ describe("Spotify API proxy integration",()=>{
  });
  it("releases the refresh lease after a temporary Spotify token-endpoint failure",async()=>{
   const account=await seed({expiresIn:-60,returnDetails:true});
+  const lines=[];
+  vi.spyOn(console,"log").mockImplementation(value=>lines.push(String(value)));
   const before=await env.DB.prepare("SELECT refresh_token_ciphertext,refresh_token_nonce FROM spotify_connections WHERE user_id=?").bind(account.userId).first();
   vi.stubGlobal("fetch",vi.fn(async url=>{
    if(String(url)==="https://accounts.spotify.com/api/token")return new Response("temporarily unavailable",{status:503});
@@ -211,7 +213,11 @@ describe("Spotify API proxy integration",()=>{
    expect(after.refresh_lease_until).toBeNull();
    expect(after.refresh_lease_token).toBeNull();
    expect(after.disconnected_at).toBeNull();
-  }finally{vi.unstubAllGlobals()}
+   const events=lines.map(line=>JSON.parse(line)).filter(event=>event.event==="spotify_refresh");
+   expect(events).toHaveLength(1);
+   expect(events[0]).toMatchObject({event:"spotify_refresh",outcome:"failure",status:503,reason_code:"upstream_failure",duration_ms:expect.any(Number)});
+   expect(lines.join("\\n")).not.toMatch(/proxy-refresh-token|proxy-user|proxy-spotify|ciphertext|nonce|Authorization/i);
+  }finally{vi.unstubAllGlobals();vi.restoreAllMocks()}
  });
  it("recovers on a later request after a temporary refresh failure",async()=>{
   const account=await seed({expiresIn:-60,returnDetails:true});

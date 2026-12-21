@@ -31,6 +31,11 @@ function call(path,{method="GET",token,headers={ },body}={}){
 describe("Spotify API proxy integration",()=>{
  let token;
  beforeAll(async()=>{token=await seed()});
+ it("rejects playlist mutations from unapproved origins before contacting Spotify",async()=>{
+  const response=await call("/spotify/playlists/abc123/items",{method:"POST",token,headers:{"Origin":"https://attacker.example","Content-Type":"application/json"},body:JSON.stringify({uris:["spotify:track:abc"]})});
+  expect(response.status).toBe(403);
+  expect(await response.json()).toEqual({error:"Origin is not allowed"});
+ });
  it("enforces credentialed CORS preflight for the configured frontend origin",async()=>{
   const allowed=await exports.default.fetch(new Request("https://worker.test/spotify/me",{method:"OPTIONS",headers:{Origin:ORIGIN,"Access-Control-Request-Method":"GET","Access-Control-Request-Headers":"content-type"}}),env);
   expect(allowed.status).toBe(204);

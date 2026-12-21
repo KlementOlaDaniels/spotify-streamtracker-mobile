@@ -95,6 +95,8 @@ jobs:
               "shared redirect URI in token exchange": "redirect_uri:redirectUri,code_verifier:verifier" in s,
               "redirect URI shown in settings from shared value": "$('redirectUri').textContent=redirectUri" in s,
               "copy action uses shared redirect value": "writeText(redirectUri)" in s,
+              "local readiness diagnostic reads the shared Client ID": "const diagnosticClientId=getSpotifyClientId();" in s,
+              "local readiness diagnostic no longer requires optional manual ID": "localStorage.getItem('sst_client_id')" not in s[s.index("async function runLocalReleaseChecks"):],
               "PKCE S256": "code_challenge_method:'S256'" in s,
               "cryptographically derived PKCE challenge": "b64url(await sha256(verifier))" in s,
               "random verifier and CSRF state": "verifier=randomString(48)" in s and "csrf=randomString(16)" in s,

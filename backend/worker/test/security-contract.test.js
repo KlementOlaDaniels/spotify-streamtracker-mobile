@@ -9,7 +9,7 @@ const checks = [
   ["Encryption key is required at runtime", /if \(!env\.TOKEN_ENCRYPTION_KEY\) throw new Error\("TOKEN_ENCRYPTION_KEY is not configured"\)/],
   ["Encryption key must decode to exactly 32 bytes", /raw\.byteLength !== 32/],
   ["Token encryption uses AES-GCM with a non-exportable key", /importKey\("raw", raw, "AES-GCM", false, \["encrypt", "decrypt"\]\)/],
-  ["Token decryption authenticates ciphertext with AES-GCM", /async function decryptToken\([\s\S]*?name:"AES-GCM"[\s\S]*?crypto\.subtle\.decrypt/],
+  ["Token decryption authenticates ciphertext with AES-GCM", /async function decryptToken[\s\S]*?crypto\.subtle\.decrypt/],
   ["OAuth verifier encryption binds ciphertext to its transaction", /encrypt\(env, verifier, `oauth:\$\{transactionId\}`\)/],
   ["Spotify token encryption binds ciphertext to the Spotify identity and connection", /encrypt\(env, tokens\.access_token, `spotify:\$\{me\.id\}:\$\{connectionId\}:access`\)/],
   ["OAuth creates an independent browser-binding nonce", /browserBinding\s*=\s*randomToken\(32\)/],

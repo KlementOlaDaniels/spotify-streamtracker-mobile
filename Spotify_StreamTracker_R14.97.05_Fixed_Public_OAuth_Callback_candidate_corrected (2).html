@@ -2078,8 +2078,9 @@ function runReadinessCheck(){
  try{const k='sst_diag_session_probe';sessionStorage.setItem(k,'1');sessionOK=sessionStorage.getItem(k)==='1';sessionStorage.removeItem(k)}catch(_){}
  add('Local browser storage',localOK,localOK?'Snapshot history and local settings can be stored.':'Local storage is blocked or unavailable.',localOK?'ok':'bad');
  add('Session storage',sessionOK,sessionOK?'Temporary PKCE state can be stored for sign-in.':'Session storage is blocked or unavailable.',sessionOK?'ok':'bad');
- add('Spotify Client ID',!!($('clientId').value.trim()||localStorage.getItem('sst_client_id')),
-  ($('clientId').value.trim()||localStorage.getItem('sst_client_id'))?'A Client ID is present; its validity has not been verified.':'Not supplied yet; this is expected before connection testing.');
+ const diagnosticClientId=getSpotifyClientId();
+ add('Spotify Client ID',!!diagnosticClientId,
+  diagnosticClientId?'The shared application Client ID is available; Spotify acceptance has not been verified.':'No shared or advanced Client ID is configured.');
  add('Redirect URI',!!(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1'),
   redirectUri);
  add('Connection status',!!localStorage.getItem('sst_access_token'),

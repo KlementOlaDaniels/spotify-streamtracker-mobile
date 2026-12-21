@@ -40,9 +40,8 @@ async function encryptConnectionToken(value, aad) {
   return { nonce: b64url(nonce), ciphertext: b64url(new Uint8Array(ciphertext)) };
 }
 
-async function createTransaction() {
+async function createTransaction(binding = "binding-" + crypto.randomUUID()) {
   const state = "state-" + crypto.randomUUID();
-  const binding = "binding-" + crypto.randomUUID();
   const verifier = "verifier-" + crypto.randomUUID();
   const transactionId = crypto.randomUUID();
   const now = Math.floor(Date.now() / 1000);
@@ -178,6 +177,69 @@ describe("Spotify OAuth callback integration", () => {
         "SELECT consumed_at FROM oauth_transactions WHERE transaction_id=?"
       ).bind(tx.transactionId).first();
       expect(transactionAfterValid.consumed_at).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+
+  it("handles two distinct OAuth transactions completing for the same new Spotify identity", async () => {
+    const first = await createTransaction();
+    const second = await createTransaction();
+    let tokenCalls = 0;
+    let profileCalls = 0;
+    let releaseProfiles;
+    const profileBarrier = new Promise(resolve => { releaseProfiles = resolve; });
+    vi.stubGlobal("fetch", vi.fn(async url => {
+      if (String(url) === "https://accounts.spotify.com/api/token") {
+        tokenCalls++;
+        return Response.json({
+          access_token: "parallel-access-" + tokenCalls,
+          refresh_token: "parallel-refresh-" + tokenCalls,
+          expires_in: 3600,
+          scope: "user-read-private"
+        });
+      }
+      if (String(url) === "https://api.spotify.com/v1/me") {
+        profileCalls++;
+        if (profileCalls === 2) releaseProfiles();
+        await profileBarrier;
+        return Response.json({ id: "oauth-parallel-first-login", display_name: "Parallel Login" });
+      }
+      throw new Error("Unexpected outbound URL: " + url);
+    }));
+
+    try {
+      const responses = await Promise.all([
+        exports.default.fetch(callbackRequest(first), env),
+        exports.default.fetch(callbackRequest(second), env)
+      ]);
+      expect(responses.map(response => response.status)).toEqual([302, 302]);
+
+      const users = await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM users WHERE spotify_user_id=?"
+      ).bind("oauth-parallel-first-login").first();
+      expect(users.count).toBe(1);
+
+      const connections = await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM spotify_connections WHERE spotify_user_id=? AND disconnected_at IS NULL"
+      ).bind("oauth-parallel-first-login").first();
+      expect(connections.count).toBe(1);
+
+      const sessions = await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM sessions s JOIN users u ON u.user_id=s.user_id WHERE u.spotify_user_id=?"
+      ).bind("oauth-parallel-first-login").first();
+      expect(sessions.count).toBe(2);
+
+      for (const response of responses) {
+        const cookie = response.headers.get("set-cookie") || "";
+        const token = cookie.match(/__Host-st_session=([^;,]+)/)?.[1];
+        expect(token).toBeTruthy();
+        const auth = await exports.default.fetch(new Request("https://worker.test/auth/me", {
+          headers: { Origin: ORIGIN, Cookie: "__Host-st_session=" + token }
+        }), env);
+        expect(auth.status).toBe(200);
+      }
     } finally {
       vi.unstubAllGlobals();
     }

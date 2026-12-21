@@ -419,7 +419,35 @@ async function spotifyProxy(request,env,p,url){
  return new Response(await upstream.arrayBuffer(),{status:upstream.status,headers});
 }
 
+const OAUTH_TRANSACTION_RETENTION_SECONDS = 24 * 60 * 60;
+const OAUTH_TRANSACTION_CLEANUP_BATCH_SIZE = 500;
+
+async function cleanupOAuthTransactions(env, now = Math.floor(Date.now() / 1000)) {
+  const cutoff = now - OAUTH_TRANSACTION_RETENTION_SECONDS;
+  const result = await env.DB.prepare(`
+    DELETE FROM oauth_transactions
+    WHERE transaction_id IN (
+      SELECT transaction_id
+      FROM oauth_transactions
+      WHERE
+        (consumed_at IS NOT NULL AND consumed_at < ?)
+        OR
+        (consumed_at IS NULL AND expires_at < ?)
+      ORDER BY CASE
+        WHEN consumed_at IS NOT NULL THEN consumed_at
+        ELSE expires_at
+      END ASC
+      LIMIT ?
+    )
+  `).bind(cutoff, cutoff, OAUTH_TRANSACTION_CLEANUP_BATCH_SIZE).run();
+  return Number(result.meta?.changes || 0);
+}
+
 export default {
+  async scheduled(_controller, env, _ctx) {
+    await cleanupOAuthTransactions(env);
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;

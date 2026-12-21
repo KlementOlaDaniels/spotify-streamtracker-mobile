@@ -41,6 +41,40 @@ describe("Spotify API proxy integration",()=>{
   vi.stubGlobal("fetch",spy);
   try{const r=await call("/spotify/playlists/abc123/items",{method:"DELETE",token,headers:{"Content-Type":"application/json"},body:JSON.stringify({items:[{uri:"spotify:track:abc"}]})});expect(r.status).toBe(204);expect(r.headers.get("retry-after")).toBe("3");expect(await r.text()).toBe("");}finally{vi.unstubAllGlobals()}
  });
+ it("allows the frontend playlist detail and track-list read routes",async()=>{
+  const spy=vi.fn(async(url,options)=>{
+   const target=new URL(String(url));
+   expect(target.origin).toBe("https://api.spotify.com");
+   expect(options.method).toBe("GET");
+   return Response.json({items:[],id:"abc123"});
+  });
+  vi.stubGlobal("fetch",spy);
+  try{
+   const detail=await call("/spotify/playlists/abc123?fields=id%2Csnapshot_id",{token});
+   const tracks=await call("/spotify/playlists/abc123/items?limit=100&offset=0&additional_types=track%2Cepisode",{token});
+   expect(detail.status).toBe(200);
+   expect(tracks.status).toBe(200);
+   expect(spy).toHaveBeenCalledTimes(2);
+  }finally{vi.unstubAllGlobals()}
+ });
+ it("forwards the frontend playlist add and reorder methods",async()=>{
+  const requests=[];
+  const spy=vi.fn(async(url,options)=>{
+   requests.push({url:String(url),method:options.method,body:options.body?JSON.parse(options.body):null});
+   return Response.json({snapshot_id:"next-snapshot"});
+  });
+  vi.stubGlobal("fetch",spy);
+  try{
+   const add=await call("/spotify/playlists/abc123/items",{method:"POST",token,headers:{"Content-Type":"application/json"},body:JSON.stringify({uris:["spotify:track:abc"]})});
+   const reorder=await call("/spotify/playlists/abc123/items",{method:"PUT",token,headers:{"Content-Type":"application/json"},body:JSON.stringify({range_start:2,insert_before:0,range_length:1,snapshot_id:"before"})});
+   expect(add.status).toBe(200);
+   expect(reorder.status).toBe(200);
+   expect(requests.map(x=>x.method)).toEqual(["POST","PUT"]);
+   expect(requests.every(x=>x.url==="https://api.spotify.com/v1/playlists/abc123/items")).toBe(true);
+   expect(requests[0].body.uris).toEqual(["spotify:track:abc"]);
+   expect(requests[1].body.snapshot_id).toBe("before");
+  }finally{vi.unstubAllGlobals()}
+ });
  it("rejects unapproved routes, traversal, methods and caller Authorization",async()=>{
   expect((await call("/spotify/me/following",{token})).status).toBe(404);
   expect((await call("/spotify/me%2fplaylists",{token})).status).toBe(400);

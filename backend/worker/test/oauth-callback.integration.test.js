@@ -45,7 +45,7 @@ async function createTransaction() {
 }
 
 function callbackRequest({ state, binding }) {
-  const url = new URL("https://api.example.test/oauth/callback");
+  const url = new URL("https://worker.test/oauth/callback");
   url.searchParams.set("code", "mock-authorization-code");
   url.searchParams.set("state", state);
   return new Request(url, { headers: { Cookie: OAUTH_COOKIE + "=" + binding } });

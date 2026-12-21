@@ -329,9 +329,13 @@ async function decryptToken(env,ciphertext,nonce,aad){
 async function loadConnection(env,p){
  return env.DB.prepare("SELECT connection_id,spotify_user_id,access_token_ciphertext,access_token_nonce,refresh_token_ciphertext,refresh_token_nonce,encryption_key_version,scopes,access_expires_at,generation,refresh_lease_until,refresh_lease_token,disconnected_at FROM spotify_connections WHERE user_id=? AND spotify_user_id=? AND disconnected_at IS NULL LIMIT 1").bind(p.userId,p.spotifyUserId).first();
 }
-async function refreshSpotifyConnection(env,p,observed){
+async function refreshSpotifyConnection(env,p,observed,force=false){
  if(!env.SPOTIFY_CLIENT_ID)return {error:"configuration",status:503};
- const now=Math.floor(Date.now()/1000),leaseToken=randomToken(24);
+ const now=Math.floor(Date.now()/1000);
+ // Another request may already have refreshed the same connection. Reuse a fresh
+ // persisted access token instead of rotating the refresh token a second time.
+ if(!force&&observed.access_expires_at>now+REFRESH_SKEW_SECONDS)return {connection:observed};
+ const leaseToken=randomToken(24);
  const claim=await env.DB.prepare("UPDATE spotify_connections SET refresh_lease_until=?,refresh_lease_token=? WHERE user_id=? AND connection_id=? AND generation=? AND disconnected_at IS NULL AND (refresh_lease_until IS NULL OR refresh_lease_until<?)").bind(now+REFRESH_LEASE_SECONDS,leaseToken,p.userId,observed.connection_id,observed.generation,now).run();
  if(!claim.meta?.changes){
   for(let i=0;i<8;i++){await new Promise(r=>setTimeout(r,150));const c=await loadConnection(env,p);if(!c)return {error:"reconnect",status:401};if(c.access_expires_at>Math.floor(Date.now()/1000)+30)return {connection:c}}
@@ -387,9 +391,19 @@ async function spotifyProxy(request,env,p,url){
  let upstream=await send();
  if(upstream.status===401){
   const current=await loadConnection(env,p);if(!current)return json({error:"Spotify connection requires reconnection"},401,cors(request,env));
-  const r=await refreshSpotifyConnection(env,p,current);
-  if(!r.connection){const h={...cors(request,env)};if(r.retryAfter)h["retry-after"]=r.retryAfter;return json({error:"Spotify authorization expired; reconnect required"},r.status||401,h)}
-  token=await decryptToken(env,r.connection.access_token_ciphertext,r.connection.access_token_nonce,"spotify:"+p.spotifyUserId+":"+r.connection.connection_id+":access");
+  // If a parallel request already replaced the access token, reuse that token.
+  // Otherwise force one refresh because Spotify rejected the token even if its
+  // recorded expiry is still in the future.
+  const tokenChanged=current.generation!==connection.generation||
+   current.access_token_ciphertext!==connection.access_token_ciphertext||
+   current.access_token_nonce!==connection.access_token_nonce;
+  let latest=current;
+  if(!tokenChanged){
+   const r=await refreshSpotifyConnection(env,p,current,true);
+   if(!r.connection){const h={...cors(request,env)};if(r.retryAfter)h["retry-after"]=r.retryAfter;return json({error:"Spotify authorization expired; reconnect required"},r.status||401,h)}
+   latest=r.connection;
+  }
+  token=await decryptToken(env,latest.access_token_ciphertext,latest.access_token_nonce,"spotify:"+p.spotifyUserId+":"+latest.connection_id+":access");
   upstream=await send();
  }
  const headers=new Headers({...cors(request,env),"cache-control":"no-store","x-content-type-options":"nosniff"});

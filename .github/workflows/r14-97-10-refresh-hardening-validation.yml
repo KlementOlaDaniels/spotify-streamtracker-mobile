@@ -15,6 +15,7 @@ permissions:
 jobs:
   frontend-and-worker:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,8 +26,11 @@ jobs:
       - name: Install Worker test dependencies
         working-directory: backend/worker
         run: npm install --no-audit --no-fund --package-lock=false --legacy-peer-deps
-      - name: Check frontend session migration and script syntax
+      - name: Check frontend session migration without Worker runtime
         working-directory: backend/worker
-        run: npm test -- --run
+        run: npx vitest run --config vitest.frontend.config.mjs --reporter=verbose
+      - name: Check Cloudflare Worker integration suite
+        working-directory: backend/worker
+        run: npm test -- --run --reporter=verbose
       - name: Check Worker security contract
         run: node --test backend/worker/test/security-contract.test.js

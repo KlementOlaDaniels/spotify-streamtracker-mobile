@@ -26,6 +26,19 @@ describe("R14.97.09 frontend session migration",()=>{
   expect(html).toContain("fetch(API+path");
   expect(html).toContain("API_ORIGIN+'/auth/logout'");
  });
+ it("clears legacy browser credentials only after a conclusive backend session response",()=>{
+  const start=appScript.indexOf("async function backendSession()");
+  const end=appScript.indexOf("async function handleCallback()",start);
+  const body=appScript.slice(start,end);
+  const request=body.indexOf("await fetch(API_ORIGIN+'/auth/me'");
+  const unavailable=body.indexOf("if(!response.ok)");
+  const parse=body.indexOf("const data=await response.json()");
+  const cleanup=body.indexOf("localStorage.removeItem(k)");
+  expect(request).toBeGreaterThanOrEqual(0);
+  expect(unavailable).toBeGreaterThan(request);
+  expect(parse).toBeGreaterThan(unavailable);
+  expect(cleanup).toBeGreaterThan(parse);
+ });
  it("retains local archive and tracking stores during normal session checks",()=>{
   expect(html).toContain("sst_recent_archive");
   expect(html).toContain("sst_tracker_sessions");

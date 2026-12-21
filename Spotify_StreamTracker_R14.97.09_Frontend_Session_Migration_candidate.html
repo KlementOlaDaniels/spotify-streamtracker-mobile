@@ -2298,11 +2298,12 @@ async function apiWithResilience(path){
 }
 
 async function backendSession(){
- ['sst_access_token','sst_refresh_token','sst_expires_at','sst_token_received_at','sst_token_type'].forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});
  const response=await fetch(API_ORIGIN+'/auth/me',{method:'GET',credentials:'include',cache:'no-store',headers:{'Accept':'application/json'}});
- if(response.status===401){state.token=null;state.profile=null;return null;}
+ if(response.status===401){['sst_access_token','sst_refresh_token','sst_expires_at','sst_token_received_at','sst_token_type'].forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});state.token=null;state.profile=null;return null;}
  if(!response.ok)throw Error('StreamTracker authentication service is unavailable (HTTP '+response.status+').');
  const data=await response.json();
+ // Only discard legacy browser credentials after the backend has returned a conclusive session response.
+ ['sst_access_token','sst_refresh_token','sst_expires_at','sst_token_received_at','sst_token_type'].forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});
  if(!data||data.authenticated!==true||!data.user?.spotifyUserId){state.token=null;state.profile=null;return null}
  state.token='session';
  localStorage.setItem('sst_granted_scope',Array.isArray(data.scopes)?data.scopes.join(' '):'');

@@ -72,7 +72,7 @@ jobs:
           ];
           for (const test of cases) {
             const context = {location:test.location};
-            const actual = vm.runInNewContext(block + '\\nredirectUri;', context);
+            const actual = vm.runInNewContext(block + String.fromCharCode(10) + 'redirectUri;', context);
             if (actual !== test.expected) {
               throw new Error(test.name + ': expected ' + test.expected + ', received ' + actual);
             }

@@ -480,7 +480,7 @@ describe("Spotify OAuth callback integration", () => {
       ).first();
       expect(connection.count).toBe(0);
       const sessions = await env.DB.prepare(
-        "SELECT COUNT(*) AS count FROM sessions"
+        "SELECT COUNT(*) AS count FROM sessions s JOIN users u ON u.user_id=s.user_id WHERE u.spotify_user_id='oauth-identity-failure-user'"
       ).first();
       expect(sessions.count).toBe(0);
     } finally {

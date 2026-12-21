@@ -355,8 +355,8 @@ async function refreshSpotifyConnection(env,p,observed,force=false){
    if(response.status===400&&tokens.error==="invalid_grant"){
     const at=Math.floor(Date.now()/1000);
     await env.DB.batch([
-     env.DB.prepare("UPDATE spotify_connections SET disconnected_at=?,refresh_lease_until=NULL,refresh_lease_token=NULL,updated_at=? WHERE user_id=? AND connection_id=? AND generation=? AND refresh_lease_token=?").bind(at,at,p.userId,observed.connection_id,observed.generation,leaseToken),
-     env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL").bind(at,p.userId)
+     env.DB.prepare("UPDATE spotify_connections SET disconnected_at=?,refresh_lease_until=NULL,refresh_lease_token=NULL,updated_at=? WHERE user_id=? AND connection_id=? AND generation=? AND refresh_lease_token=? AND disconnected_at IS NULL").bind(at,at,p.userId,observed.connection_id,observed.generation,leaseToken),
+     env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM spotify_connections WHERE user_id=? AND connection_id=? AND generation=? AND disconnected_at=?)").bind(at,p.userId,p.userId,observed.connection_id,observed.generation,at)
     ]);
     await audit(env,p.userId,"spotify_refresh_invalid_grant",p.userId,"failure");return {error:"reconnect",status:401};
    }

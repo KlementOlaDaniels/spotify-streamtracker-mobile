@@ -137,6 +137,52 @@ describe("Spotify OAuth callback integration", () => {
 
 
 
+
+  it("does not consume an OAuth transaction when the browser binding does not match", async () => {
+    const tx = await createTransaction();
+    let tokenCalls = 0;
+    vi.stubGlobal("fetch", vi.fn(async url => {
+      if (String(url) === "https://accounts.spotify.com/api/token") {
+        tokenCalls++;
+        return Response.json({
+          access_token: "binding-check-access-token",
+          refresh_token: "binding-check-refresh-token",
+          expires_in: 3600,
+          scope: "user-read-private"
+        });
+      }
+      if (String(url) === "https://api.spotify.com/v1/me") {
+        return Response.json({ id: "oauth-binding-check-user", display_name: "Binding Check" });
+      }
+      throw new Error("Unexpected outbound URL: " + url);
+    }));
+
+    try {
+      const mismatched = await exports.default.fetch(callbackRequest({
+        state: tx.state,
+        binding: "wrong-browser-binding"
+      }), env);
+      expect(mismatched.status).toBe(400);
+      expect(tokenCalls).toBe(0);
+
+      const transactionAfterMismatch = await env.DB.prepare(
+        "SELECT consumed_at FROM oauth_transactions WHERE transaction_id=?"
+      ).bind(tx.transactionId).first();
+      expect(transactionAfterMismatch.consumed_at).toBeNull();
+
+      const valid = await exports.default.fetch(callbackRequest(tx), env);
+      expect(valid.status).toBe(302);
+      expect(tokenCalls).toBe(1);
+
+      const transactionAfterValid = await env.DB.prepare(
+        "SELECT consumed_at FROM oauth_transactions WHERE transaction_id=?"
+      ).bind(tx.transactionId).first();
+      expect(transactionAfterValid.consumed_at).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("consumes a single OAuth transaction only once under concurrent callbacks", async () => {
     const tx = await createTransaction();
     let tokenCalls = 0;

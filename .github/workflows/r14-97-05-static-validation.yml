@@ -53,6 +53,31 @@ jobs:
           print(f"Extracted {len(parser.items[0])} JavaScript characters")
           PY
           node --check /tmp/r14-97-05-inline.js
+
+      - name: Simulate production and local callback routing
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const vm = require('vm');
+          const source = fs.readFileSync('Spotify_StreamTracker_R14.97.05_Fixed_Public_OAuth_Callback_candidate_corrected (2).html', 'utf8');
+          const match = source.match(/const PUBLIC_APP_ORIGIN='[^']+';[\\s\\S]*?const redirectUri=[\\s\\S]*?:location\\.origin\\+location\\.pathname;/);
+          if (!match) throw new Error('OAuth callback routing block not found');
+          const cases = [
+            {name:'production root', location:{hostname:'klementoladaniels.github.io',pathname:'/spotify-streamtracker-mobile/',origin:'https://klementoladaniels.github.io'}, expected:'https://klementoladaniels.github.io/spotify-streamtracker-mobile/'},
+            {name:'production nested path', location:{hostname:'klementoladaniels.github.io',pathname:'/spotify-streamtracker-mobile/nested/',origin:'https://klementoladaniels.github.io'}, expected:'https://klementoladaniels.github.io/spotify-streamtracker-mobile/'},
+            {name:'localhost development', location:{hostname:'localhost',pathname:'/spotify-streamtracker-mobile/',origin:'http://localhost:8080'}, expected:'http://localhost:8080/spotify-streamtracker-mobile/'}
+          ];
+          for (const test of cases) {
+            const context = {location:test.location};
+            vm.runInNewContext(match[0], context);
+            if (context.redirectUri !== test.expected) {
+              throw new Error(test.name + ': expected ' + test.expected + ', received ' + context.redirectUri);
+            }
+            console.log('PASS - ' + test.name + ' -> ' + context.redirectUri);
+          }
+          NODE
+
       - name: Verify OAuth callback invariants
         shell: bash
         run: |

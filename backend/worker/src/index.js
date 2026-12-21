@@ -385,6 +385,29 @@ async function refreshSpotifyConnection(env,p,observed,force=false){
   await env.DB.prepare("UPDATE spotify_connections SET refresh_lease_until=NULL,refresh_lease_token=NULL WHERE user_id=? AND connection_id=? AND generation=? AND refresh_lease_token=?").bind(p.userId,observed.connection_id,observed.generation,leaseToken).run();
  }
 }
+
+async function observedRefresh(env,p,connection,force=false){
+ const startedAt=Date.now();
+ try{
+  const result=await refreshSpotifyConnection(env,p,connection,force);
+  const reasonCodes={refresh_busy:"lease_busy",reconnect:"invalid_grant",refresh_failed:"upstream_failure",refresh_race:"generation_race",configuration:"configuration_missing"};
+  operationalEvent("spotify_refresh",{
+   outcome:result.connection?"success":result.error==="refresh_busy"?"busy":"failure",
+   status:result.connection?200:result.status||502,
+   ...(result.error?{reason_code:reasonCodes[result.error]||"refresh_failed"}:{}),
+   duration_ms:Math.max(0,Date.now()-startedAt)
+  });
+  return result;
+ }catch(_){
+  operationalEvent("spotify_refresh",{
+   outcome:"failure",
+   reason_code:"operation_failed",
+   duration_ms:Math.max(0,Date.now()-startedAt)
+  });
+  throw _;
+ }
+}
+
 async function spotifyProxy(request,env,p,url){
  const raw=url.pathname.slice("/spotify/".length);
  if(!raw||raw.startsWith("/")||raw.includes("?")||raw.includes("#")||/%2f|%5c|%2e|%00/i.test(raw)||raw.includes("\\")||raw.includes("//"))return json({error:"Invalid Spotify resource path"},400,cors(request,env));
@@ -401,7 +424,7 @@ async function spotifyProxy(request,env,p,url){
  }
  let connection=await loadConnection(env,p);if(!connection)return json({error:"Spotify connection requires reconnection"},401,cors(request,env));
  if(connection.access_expires_at<=Math.floor(Date.now()/1000)+REFRESH_SKEW_SECONDS){
-  const r=await refreshSpotifyConnection(env,p,connection);
+  const r=await observedRefresh(env,p,connection);
   if(!r.connection){const h={...cors(request,env)};if(r.retryAfter)h["retry-after"]=r.retryAfter;return json({error:r.error==="reconnect"?"Spotify authorization expired; reconnect required":"Spotify token refresh unavailable"},r.status||502,h)}
   connection=r.connection;
  }
@@ -419,7 +442,7 @@ async function spotifyProxy(request,env,p,url){
    current.access_token_nonce!==connection.access_token_nonce;
   let latest=current;
   if(!tokenChanged){
-   const r=await refreshSpotifyConnection(env,p,current,true);
+   const r=await observedRefresh(env,p,current,true);
    if(!r.connection){const h={...cors(request,env)};if(r.retryAfter)h["retry-after"]=r.retryAfter;return json({error:"Spotify authorization expired; reconnect required"},r.status||401,h)}
    latest=r.connection;
   }

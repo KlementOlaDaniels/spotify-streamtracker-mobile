@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { env } from "cloudflare:workers";
-import { SELF } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
 
 const ORIGIN = "https://tracker.example.test";
 const OAUTH_COOKIE = "__Host-st_oauth";
@@ -78,7 +77,7 @@ describe("Spotify OAuth callback integration", () => {
     }));
 
     try {
-      const response = await SELF.fetch(callbackRequest(tx));
+      const response = await exports.default.fetch(callbackRequest(tx), env);
       expect(response.status).toBe(302);
       expect(response.headers.get("location")).toBe(ORIGIN);
       const setCookie = response.headers.get("set-cookie") || "";
@@ -103,9 +102,9 @@ describe("Spotify OAuth callback integration", () => {
       expect(connection.access_token_ciphertext).not.toBe("mock-access-token");
       expect(connection.refresh_token_ciphertext).not.toBe("mock-refresh-token");
 
-      const auth = await SELF.fetch(new Request("https://worker.test/auth/me", {
+      const auth = await exports.default.fetch(new Request("https://worker.test/auth/me", {
         headers: { Origin: ORIGIN, Cookie: "__Host-st_session=" + sessionToken }
-      }));
+      }), env);
       expect(auth.status).toBe(200);
       expect(await auth.json()).toMatchObject({
         authenticated: true,
@@ -136,7 +135,7 @@ describe("Spotify OAuth callback integration", () => {
     }));
 
     try {
-      const response = await SELF.fetch(callbackRequest(tx));
+      const response = await exports.default.fetch(callbackRequest(tx), env);
       expect(response.status).toBe(502);
       expect(await response.json()).toMatchObject({ error: "Spotify identity verification failed" });
       const user = await env.DB.prepare(

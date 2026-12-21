@@ -1,0 +1,33 @@
+name: R14.97.08 Spotify proxy validation
+
+on:
+  push:
+    branches:
+      - streamtracker-r14-97-08-spotify-proxy-engine
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  worker-proxy-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out isolated proxy-engine branch
+        uses: actions/checkout@v4
+        with:
+          ref: streamtracker-r14-97-08-spotify-proxy-engine
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check Worker JavaScript syntax
+        run: node --check backend/worker/src/index.js
+      - name: Verify Worker security contract
+        run: node --test backend/worker/test/security-contract.test.js
+      - name: Install Worker test dependencies
+        working-directory: backend/worker
+        run: npm install --no-audit --no-fund --package-lock=false --legacy-peer-deps
+      - name: Run local D1 and Worker integration tests
+        working-directory: backend/worker
+        run: npm test

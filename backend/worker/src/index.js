@@ -161,7 +161,13 @@ async function beginOAuth(request, env) {
     code_challenge_method: "S256",
     code_challenge: challenge,
     state,
-    scope: env.SPOTIFY_SCOPES || "user-read-private user-read-email"
+    scope: [...new Set([
+      "user-read-private", "user-read-email", "user-top-read",
+      "user-read-recently-played", "user-read-currently-playing",
+      "playlist-read-private", "playlist-modify-public", "playlist-modify-private",
+      ...(String(env.SPOTIFY_SCOPES || "").split(/\s+/).filter(Boolean)
+        .filter(scope => /^[a-z0-9:-]+$/i.test(scope)))
+    ])].join(" ")
   }).toString();
 
   return json(

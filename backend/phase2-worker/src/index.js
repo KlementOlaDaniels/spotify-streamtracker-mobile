@@ -564,7 +564,7 @@ export default {
     };
     try {
       if (path === "/health" && request.method === "GET") {
-        return json({ ok: true, service: "streamtracker-phase1-api", phase: "1" }, 200, headers);
+        return json({ ok: true, service: "streamtracker-phase2-api", phase: "2" }, 200, headers);
       }
       if (path === "/oauth/start" && request.method === "GET") {
         return observed("oauth_start", path, () => beginOAuth(request, env));

@@ -64,6 +64,56 @@ function callbackRequest({ state, binding }) {
 }
 
 describe("Spotify OAuth callback integration", () => {
+  it("handles a non-JSON Spotify profile response without throwing a Worker exception", async () => {
+    const tx = await createTransaction();
+    const logLines = [];
+    const logSpy = vi.spyOn(console, "log").mockImplementation(value => logLines.push(String(value)));
+    vi.stubGlobal("fetch", vi.fn(async url => {
+      if (String(url) === "https://accounts.spotify.com/api/token") {
+        return Response.json({
+          access_token: "plain-text-profile-access-token",
+          refresh_token: "plain-text-profile-refresh-token",
+          expires_in: 3600,
+          scope: "user-read-private"
+        });
+      }
+      if (String(url) === "https://api.spotify.com/v1/me") {
+        return new Response("The user is not authorized", {
+          status: 401,
+          headers: { "content-type": "text/plain; charset=utf-8" }
+        });
+      }
+      throw new Error("Unexpected outbound URL: " + url);
+    }));
+
+    try {
+      const response = await exports.default.fetch(callbackRequest(tx), env);
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({
+        error: "Spotify identity verification returned an invalid response"
+      });
+      expect(response.headers.get("set-cookie")).toContain("__Host-st_oauth=");
+      const events = logLines.map(line => JSON.parse(line));
+      expect(events).toContainEqual(expect.objectContaining({
+        event: "oauth_provider_response_invalid_json",
+        provider: "spotify_profile",
+        stage: "spotify_identity_response",
+        status: 401,
+        response_excerpt: "The user is not authorized"
+      }));
+      expect(logLines.join("\n")).not.toMatch(/plain-text-profile-access-token|plain-text-profile-refresh-token/);
+      const user = await env.DB.prepare(
+        "SELECT user_id FROM users WHERE spotify_user_id=?"
+      ).bind("plain-text-profile-user").first();
+      expect(user).toBeNull();
+      const sessions = await env.DB.prepare("SELECT COUNT(*) AS count FROM sessions").first();
+      expect(sessions.count).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+      logSpy.mockRestore();
+    }
+  });
+
   it("exchanges the code, verifies Spotify identity, encrypts tokens and creates a usable session", async () => {
     const tx = await createTransaction();
     const calls = [];

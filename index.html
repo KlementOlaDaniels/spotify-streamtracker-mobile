@@ -2330,13 +2330,11 @@ async function ensureToken(){
 }
 async function connect(){
  if(!API_ORIGIN.startsWith('https://')){notice('Secure StreamTracker authentication is not configured.');return}
- try{
-  const response=await fetch(API_ORIGIN+'/oauth/start',{method:'GET',credentials:'include',cache:'no-store',headers:{'Accept':'application/json'}});
-  if(!response.ok){let detail='';try{detail=(await response.json()).error||''}catch(_){}throw Error(detail||'Could not start secure Spotify sign-in (HTTP '+response.status+').')}
-  const data=await response.json();
-  if(!data||typeof data.authorizationUrl!=='string'||!data.authorizationUrl.startsWith('https://accounts.spotify.com/authorize?'))throw Error('Authentication service returned an invalid Spotify authorization link.');
-  location.assign(data.authorizationUrl);
- }catch(err){notice(err.message||'Could not start Spotify sign-in. Check your internet connection and try again.')}
+ // Start OAuth as a top-level navigation. The API deliberately responds with
+ // a 302 to Spotify and sets a first-party HttpOnly browser-binding cookie.
+ // A fetch() here would follow the redirect cross-origin and cannot return the
+ // JSON authorizationUrl that the old frontend expected.
+ location.assign(API_ORIGIN+'/oauth/start');
 }
 
 

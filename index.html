@@ -1,4 +1,4 @@
-<!-- R14.97.09 candidate. Parent: R14.97.08. Fixed public GitHub Pages OAuth callback routing; production uses the registered public callback and local development retains its origin/path. PKCE session handling and the shared redirectUri for authorization and token exchange are preserved. -->
+<!-- R14.97.11 Phase 1 frontend candidate. Derived from the R14.97.09 session-migration candidate; includes guarded optional diagnostics startup and top-level OAuth navigation. Paired with the R14.97.11 Worker Origin-null correction. -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -1054,18 +1054,43 @@ header{margin:0 0 7px!important;padding:2px 0!important}
  async function exportSnapshot(){const [plays,reconciliation,locations,archive_meta]=await Promise.all([readAllStore(STORE.plays),readAllStore(STORE.reconciliation),readAllStore(STORE.locations),readAllStore(STORE.meta)]);if(plays.some(row=>!validPlay(row)))throw new Error('Historical Archive contains an invalid play identity; backup export stopped.');return {schema_version:1,db_name:DB_NAME,exported_at:new Date().toISOString(),stores:{plays,reconciliation,locations,archive_meta},counts:{plays:plays.length,reconciliation:reconciliation.length,locations:locations.length,archive_meta:archive_meta.length}};}
  function primaryKey(store,row){if(store===STORE.plays)return row&&row.record_id;if(store===STORE.reconciliation)return row&&row.id;if(store===STORE.locations)return row&&row.location_id;if(store===STORE.meta)return row&&row.key;return null;}
  function stableArchiveJson(value){if(value===null||typeof value!=='object')return JSON.stringify(value);if(Array.isArray(value))return '['+value.map(stableArchiveJson).join(',')+']';return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+stableArchiveJson(value[key])).join(',')+'}';}
- async function mergeSnapshot(snapshot){if(!snapshot||snapshot.schema_version!==1||!snapshot.stores||typeof snapshot.stores!=='object')throw new Error('Historical Archive backup section has an unsupported schema.');const names=[STORE.plays,STORE.reconciliation,STORE.locations,STORE.meta];for(const name of names){if(!Array.isArray(snapshot.stores[name]))throw new Error('Historical Archive backup is missing store '+name+'.');}if(snapshot.stores.plays.some(row=>!validPlay(row)))throw new Error('Historical Archive backup contains an invalid play identity.');const db=await open(),stats={added:0,existing:0,conflicts:0,verified:0};
+ async function mergeSnapshot(snapshot){if(!snapshot||snapshot.schema_version!==1||!snapshot.stores||typeof snapshot.stores!=='object')throw new Error('Historical Archive backup section has an unsupported schema.');const names=[STORE.plays,STORE.reconciliation,STORE.locations,STORE.meta];for(const name of names){if(!Array.isArray(snapshot.stores[name]))throw new Error('Historical Archive backup is missing store '+name+'.');}if(snapshot.stores.plays.some(row=>!validPlay(row)))throw new Error('Historical Archive backup contains an invalid play identity.');const db=await open(),stats={added:0,existing:0,conflicts:0,verified:0,addedRows:[]};
   for(const name of names){const seen=new Set();for(const row of snapshot.stores[name]){const key=primaryKey(name,row);if(typeof key!=='string'||!key)throw new Error('Historical Archive backup contains a missing primary key in '+name+'.');if(seen.has(key))throw new Error('Historical Archive backup contains duplicate primary keys in '+name+'.');seen.add(key);}}
-  await new Promise((resolve,reject)=>{const tx=db.transaction(names,'readwrite');let failed=null,checks=0,total=names.reduce((sum,name)=>sum+snapshot.stores[name].length,0),missing=[];const abortWith=err=>{failed=err;try{tx.abort()}catch(_){}};const commitIfReady=()=>{if(checks!==total)return;if(stats.conflicts){abortWith(new Error('Historical Archive restore preflight found '+stats.conflicts+' same-identity records with different content. No records from this restore were committed.'));return;}try{for(const item of missing)tx.objectStore(item.name).add(item.row);stats.added=missing.length;}catch(err){abortWith(err);}};
+  await new Promise((resolve,reject)=>{const tx=db.transaction(names,'readwrite');let failed=null,checks=0,total=names.reduce((sum,name)=>sum+snapshot.stores[name].length,0),missing=[];const abortWith=err=>{failed=err;try{tx.abort()}catch(_){}};const commitIfReady=()=>{if(checks!==total)return;if(stats.conflicts){abortWith(new Error('Historical Archive restore preflight found '+stats.conflicts+' same-identity records with different content. No records from this restore were committed.'));return;}try{for(const item of missing){tx.objectStore(item.name).add(item.row);stats.addedRows.push({store:item.name,key:primaryKey(item.name,item.row),row:JSON.parse(JSON.stringify(item.row))});}stats.added=missing.length;}catch(err){abortWith(err);}};
    if(total===0){tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error||new Error('Historical Archive restore transaction failed.'));return;}
    for(const name of names){const store=tx.objectStore(name);for(const row of snapshot.stores[name]){const key=primaryKey(name,row),req=store.get(key);req.onsuccess=()=>{checks++;if(req.result){stats.existing++;if(stableArchiveJson(req.result)!==stableArchiveJson(row))stats.conflicts++;}else missing.push({name,row});commitIfReady();};req.onerror=()=>abortWith(req.error||new Error('Historical Archive restore lookup failed.'));}}
    tx.oncomplete=()=>resolve();tx.onerror=()=>reject(failed||tx.error||new Error('Historical Archive restore transaction failed.'));tx.onabort=()=>reject(failed||tx.error||new Error('Historical Archive restore transaction aborted.'));
   });
-  for(const name of names){const actual=await readAllStore(name),map=new Map(actual.map(row=>[primaryKey(name,row),row]));for(const row of snapshot.stores[name]){const got=map.get(primaryKey(name,row));if(!got)throw new Error('Historical Archive restore read-back is missing a record in '+name+'.');if(stableArchiveJson(got)===stableArchiveJson(row))stats.verified++;}}
-  if(stats.verified!==names.reduce((sum,name)=>sum+snapshot.stores[name].length,0))throw new Error('Historical Archive restore read-back found one or more content mismatches. Preserve the backup and investigate before continuing.');return stats;}
+  try{
+   for(const name of names){const actual=await readAllStore(name),map=new Map(actual.map(row=>[primaryKey(name,row),row]));for(const row of snapshot.stores[name]){const got=map.get(primaryKey(name,row));if(!got)throw new Error('Historical Archive restore read-back is missing a record in '+name+'.');if(stableArchiveJson(got)===stableArchiveJson(row))stats.verified++;}}
+   if(stats.verified!==names.reduce((sum,name)=>sum+snapshot.stores[name].length,0))throw new Error('Historical Archive restore read-back found one or more content mismatches. Preserve the backup and investigate before continuing.');
+  }catch(readBackError){
+   if(stats.addedRows.length){try{await rollbackSnapshotAdditions(stats.addedRows);}catch(compensationError){throw new Error('Historical Archive restore read-back failed and its newly added records could not be safely compensated. Recovery is blocked. Original error: '+String(readBackError&&readBackError.message||readBackError)+' Compensation error: '+String(compensationError&&compensationError.message||compensationError));}}
+   throw readBackError;
+  }
+  return stats;}
+ async function rollbackSnapshotAdditions(addedRows){
+  if(!Array.isArray(addedRows)||!addedRows.length)return {removed:0,verified:true};
+  const db=await open(),names=[...new Set(addedRows.map(item=>item&&item.store))];
+  if(names.some(name=>![STORE.plays,STORE.reconciliation,STORE.locations,STORE.meta].includes(name)))throw new Error('Historical Archive compensation contains an unsupported store.');
+  await new Promise((resolve,reject)=>{
+   const tx=db.transaction(names,'readwrite');let failure=null,checks=0;
+   const abortWith=err=>{failure=err;try{tx.abort()}catch(_){}};
+   for(const item of addedRows){
+    if(!item||typeof item.key!=='string'||!item.key){abortWith(new Error('Historical Archive compensation journal is malformed.'));break;}
+    const req=tx.objectStore(item.store).get(item.key);
+    req.onsuccess=()=>{checks++;if(!req.result||stableArchiveJson(req.result)!==stableArchiveJson(item.row)){abortWith(new Error('Historical Archive compensation stopped: an imported identity is missing or has changed. No changed record was deleted.'));return;}if(checks===addedRows.length){try{for(const row of addedRows)tx.objectStore(row.store).delete(row.key);}catch(err){abortWith(err);}}};
+    req.onerror=()=>abortWith(req.error||new Error('Historical Archive compensation lookup failed.'));
+   }
+   tx.oncomplete=()=>resolve();tx.onerror=()=>reject(failure||tx.error||new Error('Historical Archive compensation failed.'));
+   tx.onabort=()=>reject(failure||tx.error||new Error('Historical Archive compensation was aborted.'));
+  });
+  for(const name of names){const actual=await readAllStore(name),map=new Map(actual.map(row=>[primaryKey(name,row),row]));for(const item of addedRows.filter(row=>row.store===name)){if(map.has(item.key))throw new Error('Historical Archive compensation read-back found an imported identity still present.');}}
+  return {removed:addedRows.length,verified:true};
+ }
  async function counts(){const db=await open();return new Promise((resolve,reject)=>{const tx=db.transaction(Object.values(STORE),'readonly'),out={};Object.entries(STORE).forEach(([name,store])=>{const req=tx.objectStore(store).count();req.onsuccess=()=>out[name]=req.result;});tx.oncomplete=()=>resolve(out);tx.onerror=()=>reject(tx.error||new Error('Archive count check failed.'));tx.onabort=()=>reject(tx.error||new Error('Archive count check aborted.'));});}
  function close(){if(connection){try{connection.close()}catch(_){};connection=null;}opening=null;}
- root.SpotifyStreamTrackerHistoricalArchive=Object.freeze({DB_NAME,DB_VERSION,STORE,open,close,putPlayRecords,getPlayRecords,getMeta,setMeta,counts,validPlay,exportSnapshot,mergeSnapshot,migrateRecentArchive,getMigrationStatus,reconcileRolling48h,sourceFingerprint,RECONCILIATION_KEY,MIGRATION_KEY});
+ root.SpotifyStreamTrackerHistoricalArchive=Object.freeze({DB_NAME,DB_VERSION,STORE,open,close,putPlayRecords,getPlayRecords,getMeta,setMeta,counts,validPlay,exportSnapshot,mergeSnapshot,rollbackSnapshotAdditions,migrateRecentArchive,getMigrationStatus,reconcileRolling48h,sourceFingerprint,RECONCILIATION_KEY,MIGRATION_KEY});
 })(typeof globalThis!=='undefined'?globalThis:this);
 
 /* R14.92 — Playlist Rotation Manager core.
@@ -1635,7 +1660,7 @@ async function refreshRegisteredRotationPlaylist(playlistId,button){
  catch(err){rotationUiStatus=err.message||'Playlist refresh failed.';if(status)status.textContent=rotationUiStatus;}
  finally{if(button)button.disabled=false;}
 }
-const APP_VERSION='1.1.4'; // R14.97.09 isolated backend-session and Spotify-proxy integration candidate.
+const APP_VERSION='1.1.4'; // R14.97.11 Phase 1 OAuth frontend candidate; APP_VERSION remains the existing product version.
 const API_ORIGIN='https://api.klementoladaniels.com';
 const API=API_ORIGIN+'/spotify';
 const $=id=>document.getElementById(id);
@@ -1701,6 +1726,21 @@ function blockTrackingAfterRestoreFailure(detail){
   state.trackingStorageWarning+=' The safety marker could not be durably verified; keep this page open and do not reload or close it.';
   markStorageIntegrityIssue('restore_block_marker','Persistent safety marker write/read-back failed.');
  }
+}
+function beginTrackingRestoreGuard(){
+ const detail='A backup restore was interrupted or is still in progress. Historical Archive and browser storage must be checked before live tracking can resume.';
+ const marker=JSON.stringify({version:1,blocked:true,detail,phase:'in_progress',at:Date.now()});
+ try{
+  localStorage.setItem(RESTORE_BLOCK_STORAGE_KEY,marker);
+  if(localStorage.getItem(RESTORE_BLOCK_STORAGE_KEY)!==marker)throw Error('restore guard read-back mismatch');
+ }catch(error){
+  state.trackingRestoreIntegrityBlocked=true;
+  state.trackingStorageWarning='LIVE TRACKING BLOCKED: unable to persist and verify the backup-restore safety guard. Do not reload, close this page or start tracking.';
+  markStorageIntegrityIssue('restore_block_marker',String(error&&error.message||error));
+  throw new Error(state.trackingStorageWarning);
+ }
+ state.trackingRestoreIntegrityBlocked=true;
+ state.trackingStorageWarning='LIVE TRACKING BLOCKED: backup restore is in progress. Tracking will remain blocked until both storage systems are verified.';
 }
 function clearTrackingRestoreBlockAfterVerifiedRecovery(){
  try{
@@ -2330,10 +2370,8 @@ async function ensureToken(){
 }
 async function connect(){
  if(!API_ORIGIN.startsWith('https://')){notice('Secure StreamTracker authentication is not configured.');return}
- // Start OAuth as a top-level navigation. The API deliberately responds with
- // a 302 to Spotify and sets a first-party HttpOnly browser-binding cookie.
- // A fetch() here would follow the redirect cross-origin and cannot return the
- // JSON authorizationUrl that the old frontend expected.
+ // Start OAuth as a top-level navigation so the API can set its secure,
+ // HttpOnly browser-binding cookie before redirecting to Spotify.
  location.assign(API_ORIGIN+'/oauth/start');
 }
 
@@ -4240,7 +4278,16 @@ async function loadAll(options={}){
   if(state.retrievalIntegrityReport){$('retrievalIntegrityResult').innerHTML='<strong class="diagnostic-ok">Response validation and storage transaction passed</strong><p><small>All requested responses passed structural checks. Recent archive, sync timestamp and snapshot history were committed and read back before the dashboard was updated.</small></p>';$('exportRetrievalIntegrityBtn').disabled=false;}
  }catch(e){
   notice(e.message||'Unable to refresh Spotify data.');
-  if(!state.token){$('connectionPill').textContent='Not connected'}
+  if(state.token){
+   // Authentication may succeed while Spotify data retrieval is temporarily unavailable.
+   // Keep the signed-in shell visible and let the user retry without another OAuth round-trip.
+   updateConnection();
+   render();
+  }else{
+   $('connectionPill').textContent='Not connected';
+   updateConnection();
+   render();
+  }
  }finally{
   button.textContent=original;
   button.disabled=!state.token;
@@ -5092,9 +5139,9 @@ async function importHistoryBackup(file){
   // Renew live-capture ownership only AFTER archive ownership is secured, so a
   // wait for another writer cannot silently consume the tracking lease.
   // Re-read the persisted archive only after acquiring archive-write ownership. 
-  let restoreJournal=null,historicalRestoreStats=null;
+  let restoreJournal=null,historicalRestoreStats=null,restoreGuardStarted=false,restoreOperationVerified=false;
   const restoreRows=[];let verifyOk=true,actualRecent=0,actualSessions=0,actualCursor=cursorBeforeImport,actualSnapshots=0;
-  await withRecentArchiveWriteLock(()=>{
+  try{await withRecentArchiveWriteLock(()=>{
    if(staged.has('sst_recent_archive')&&Array.isArray(backup.recent_archive)){
     let latestLocal=[];
     try{const raw=localStorage.getItem('sst_recent_archive');const parsed=raw===null?[]:JSON.parse(raw);if(!Array.isArray(parsed))throw Error('Stored archive is not an array.');latestLocal=parsed.map(compactRecentEntry).filter(Boolean)}catch(_){throw Error('The latest local archive could not be read safely. Backup restore was stopped before writing.');}
@@ -5137,9 +5184,32 @@ async function importHistoryBackup(file){
   },async()=>{
    // Additive IndexedDB restore runs as a pre-commit check while archive-write
    // ownership is held. Existing identities are never overwritten.
+   if(Object.prototype.hasOwnProperty.call(backup,'historical_archive')){beginTrackingRestoreGuard();restoreGuardStarted=true;}
    if(Object.prototype.hasOwnProperty.call(backup,'historical_archive'))historicalRestoreStats=await historicalArchive.mergeSnapshot(backup.historical_archive);
    if(!await renewTrackingLock(restoreLockSessionId))throw Error('Backup restore lost its cross-tab exclusive lease after archive ownership was acquired. No imported values were written. Stop tracking in other tabs and retry.');
   });
+ }catch(restoreError){
+   if(historicalRestoreStats&&historicalRestoreStats.addedRows&&historicalRestoreStats.addedRows.length){
+    try{
+     const compensation=await historicalArchive.rollbackSnapshotAdditions(historicalRestoreStats.addedRows);
+     if(!compensation.verified)throw new Error('Historical Archive compensation was not verified.');
+     historicalRestoreStats=null;
+    }catch(compensationError){
+     const detail='Backup restore is PARTIAL and recovery is BLOCKED. IndexedDB Historical Archive additions could not be safely rolled back and verified. Do not resume live tracking or retry restore until recovery is completed. Original error: '+String(restoreError&&restoreError.message||restoreError)+' Compensation error: '+String(compensationError&&compensationError.message||compensationError);
+     state.trackingRestoreIntegrityBlocked=true;state.trackingStorageWarning=detail;
+     try{const marker=JSON.stringify({version:1,blocked:true,detail,updated_at:Date.now()});localStorage.setItem(RESTORE_BLOCK_STORAGE_KEY,marker);if(localStorage.getItem(RESTORE_BLOCK_STORAGE_KEY)!==marker)throw Error('marker read-back mismatch');}
+     catch(_){state.trackingStorageWarning+=' Persistent recovery marker could not be verified; keep this page open and do not close it.';markStorageIntegrityIssue('restore_block_marker','Partial restore safety marker could not be verified.');}
+     markStorageIntegrityIssue('restore_rollback','Historical Archive compensation could not be verified after a partial restore.');
+     throw new Error(detail);
+    }
+   }
+   if(restoreGuardStarted&&state.trackingRestoreIntegrityBlocked&&!(historicalRestoreStats&&historicalRestoreStats.addedRows&&historicalRestoreStats.addedRows.length)){
+    const failureText=String(restoreError&&restoreError.message||restoreError);
+    if(/Recovery is blocked|could not be safely compensated|compensation could not be verified|rollback could not be fully verified|rollback could not be confirmed|live tracking has been blocked|safety marker could not be verified/i.test(failureText))blockTrackingAfterRestoreFailure(failureText);
+    else clearTrackingRestoreBlockAfterVerifiedRecovery();
+   }
+   throw restoreError;
+  }
   let cursorStatus;
   if(backupCursorPresent&&!backupCursorValid)cursorStatus='Invalid backup cursor preserved as recovery evidence';
   else if(!backupCursorPresent)cursorStatus=localCursorValid?'No backup cursor supplied; local cursor retained':'No backup cursor supplied; invalid local cursor repaired';
@@ -5155,15 +5225,6 @@ async function importHistoryBackup(file){
   state.trackingCursor=actualCursor;
   staged.forEach((value,key)=>clearStorageIntegrityIssue(key));
   // Only a complete import whose every staged value passed read-back can clear a prior rollback safety block.
-  const restoreBlockCleared=clearTrackingRestoreBlockAfterVerifiedRecovery();
-  if(!restoreBlockCleared){
-   const recoveryWarning='Tracking remains BLOCKED: the restored data passed read-back verification, but the persistent safety marker could not be removed and verified.';
-   restoreRows.push(['Tracking recovery status','BLOCKED · '+recoveryWarning]);
-   lastBackupRestoreReport+='\nTracking recovery status: BLOCKED — persistent safety marker removal could not be verified.';
-   lastBackupRestoreReportStatus='recovery-blocked';
-   renderBackupRestoreReport(lastBackupRestoreReport,restoreRows);
-   $('exportRestoreReportBtn').disabled=true;
-  }
   if(staged.has('sst_tracker_sessions'))state.trackingStorageWarning='';
   if(staged.has('sst_recent_archive')){
    try{state.data.recent=JSON.parse(staged.get('sst_recent_archive'))}catch(_){}
@@ -5176,6 +5237,7 @@ async function importHistoryBackup(file){
   renderTrackerStatus();
   if(state.trackingRestoreIntegrityBlocked)notice('Backup data was restored and verified, but live tracking remains BLOCKED because the persistent recovery marker could not be cleared.');
   else toast('Backup merged ('+(backupIntegrity.includes('verified')?backupIntegrity:'legacy file · no checksum')+'): '+counts.snapshotsAdded+' new snapshots, '+counts.recentAdded+' new recent records, '+sessionsFound+' tracking sessions and '+recoveryImported+' new recovery records.');
+  restoreOperationVerified=true;
  }catch(err){
   const message=err.message||'The backup could not be imported.';
   renderBackupImportStatus('Backup import rejected or not completed',message,'error');
@@ -5184,6 +5246,12 @@ async function importHistoryBackup(file){
   try{
    const released=await releaseTrackingLock(restoreLockSessionId);
    if(released===false)throw Error(state.trackingStorageWarning||'The tracking lease release operation reported failure.');
+   if(restoreOperationVerified&&state.trackingRestoreIntegrityBlocked&&!clearTrackingRestoreBlockAfterVerifiedRecovery()){
+    const recoveryWarning='Tracking remains BLOCKED: restore data passed verification and the cross-tab lease was released, but the persistent recovery marker could not be removed and verified.';
+    state.trackingRestoreIntegrityBlocked=true;state.trackingStorageWarning=recoveryWarning;
+    lastBackupRestoreReportStatus='recovery-blocked';lastBackupRestoreReport+='\nTracking recovery status: BLOCKED — persistent safety marker removal could not be verified.';
+    renderBackupRestoreReport(lastBackupRestoreReport,[['Tracking recovery status',recoveryWarning]]);$('exportRestoreReportBtn').disabled=true;notice(recoveryWarning);
+   }
   }catch(releaseError){
    const releaseMessage='The restore operation could not confirm release of its cross-tab storage lease. Check other tabs before starting live tracking again. '+(releaseError&&releaseError.message?releaseError.message:'');
    // A committed restore may have passed read-back, but an unconfirmed lease
@@ -5829,7 +5897,7 @@ document.querySelectorAll('.recent-window').forEach(b=>b.addEventListener('click
 document.querySelectorAll('.range:not(.recent-window)').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.range:not(.recent-window)').forEach(x=>x.classList.toggle('active',x===b));state.range=b.dataset.range;loadAll({refreshRecent:false})}));
 $('runTrackingResumeAuditBtn').onclick=()=>{auditTrackingResumeState();toast('Session restart audit completed.')};
 $('nowPlayingCheckBtn').onclick=checkNowPlaying;$('nowPlayingGrantBtn').onclick=requestNowPlayingPermission;$('startTrackingBtn').onclick=startLiveTracking;$('stopTrackingBtn').onclick=()=>stopLiveTracking();$('exportTrackerSessionsBtn').onclick=exportTrackingSessions;$('connectBtn').onclick=connect;const initialEmptyConnect=$('emptyConnect');if(initialEmptyConnect)initialEmptyConnect.onclick=connect;$('syncBtn').onclick=loadAll;$('listSearch').addEventListener('input',e=>{state.search=e.target.value;render()});
-$('runPlaylistConnectionAuditBtn').onclick=runPlaylistConnectionAudit;$('exportPlaylistConnectionAuditBtn').onclick=exportPlaylistConnectionAudit;$('requestPlaylistAccessBtn').onclick=requestPlaylistPermissions;$('runApiPermissionCheckBtn').onclick=runApiPermissionCheck;$('exportApiPermissionCheckBtn').onclick=exportApiPermissionCheck;$('exportRetrievalIntegrityBtn').onclick=exportRetrievalIntegrity;$('runDiagnosticsBtn').onclick=runReadinessCheck;$('refreshLocalDataBtn').onclick=()=>{renderLocalDataOverview();renderHistoricalMigrationPersistenceStatus()};$('runArchiveIntelligenceBtn').onclick=runArchiveIntelligence;$('exportArchiveIntelligenceBtn').onclick=exportArchiveIntelligence;$('runListeningTrendsBtn').onclick=runListeningTrendInsights;$('exportListeningTrendsBtn').onclick=exportListeningTrendInsights;$('runDiscoveryInsightsBtn').onclick=runListeningDiscoveryInsights;$('exportDiscoveryInsightsBtn').onclick=exportListeningDiscoveryInsights;$('runBehaviourInsightsBtn').onclick=runListeningBehaviourInsights;$('exportBehaviourInsightsBtn').onclick=exportListeningBehaviourInsights;$('runPersonalDashboardBtn').onclick=runPersonalListeningDashboard;$('exportPersonalDashboardBtn').onclick=exportPersonalListeningDashboard;$('runUnifiedIntelligenceBtn').onclick=runUnifiedListeningIntelligence;$('exportUnifiedIntelligenceBtn').onclick=exportUnifiedListeningIntelligence;$('runProductionAuditBtn').onclick=runProductionReadinessAudit;$('exportProductionAuditBtn').onclick=exportProductionReadinessAudit;$('runReleaseCheckBtn').onclick=runLocalReleaseChecks;$('exportReleaseCheckBtn').onclick=exportLocalReleaseCheck;$('copyRedirectUriBtn').onclick=copyOAuthRedirectUri;$('clientId').addEventListener('input',renderOAuthSetupChecklist);
+$('runPlaylistConnectionAuditBtn').onclick=runPlaylistConnectionAudit;$('exportPlaylistConnectionAuditBtn').onclick=exportPlaylistConnectionAudit;$('requestPlaylistAccessBtn').onclick=requestPlaylistPermissions;$('runApiPermissionCheckBtn').onclick=runApiPermissionCheck;$('exportApiPermissionCheckBtn').onclick=exportApiPermissionCheck;$('exportRetrievalIntegrityBtn').onclick=exportRetrievalIntegrity;$('runDiagnosticsBtn').onclick=runReadinessCheck;$('refreshLocalDataBtn').onclick=()=>{renderLocalDataOverview();renderHistoricalMigrationPersistenceStatus()};$('runArchiveIntelligenceBtn').onclick=runArchiveIntelligence;$('exportArchiveIntelligenceBtn').onclick=exportArchiveIntelligence;$('runListeningTrendsBtn').onclick=runListeningTrendInsights;$('exportListeningTrendsBtn').onclick=exportListeningTrendInsights;$('runDiscoveryInsightsBtn').onclick=runListeningDiscoveryInsights;$('exportDiscoveryInsightsBtn').onclick=exportListeningDiscoveryInsights;$('runBehaviourInsightsBtn').onclick=runListeningBehaviourInsights;$('exportBehaviourInsightsBtn').onclick=exportListeningBehaviourInsights;$('runPersonalDashboardBtn').onclick=runPersonalListeningDashboard;$('exportPersonalDashboardBtn').onclick=exportPersonalListeningDashboard;$('runUnifiedIntelligenceBtn').onclick=runUnifiedListeningIntelligence;$('exportUnifiedIntelligenceBtn').onclick=exportUnifiedListeningIntelligence;$('runProductionAuditBtn').onclick=runProductionReadinessAudit;$('exportProductionAuditBtn').onclick=exportProductionReadinessAudit;$('runReleaseCheckBtn').onclick=runLocalReleaseChecks;$('exportReleaseCheckBtn').onclick=exportLocalReleaseCheck;$('copyRedirectUriBtn').onclick=copyOAuthRedirectUri;const clientIdInput=$('clientId');if(clientIdInput)clientIdInput.addEventListener('input',renderOAuthSetupChecklist);
 $('verifyMigrationBackupBtn').onclick=async()=>{try{const file=$('migrationBackupInput').files&&$('migrationBackupInput').files[0];const result=await verifyMigrationBackupFile(file);migrationStatus('Backup verified ('+result.integrity+'). Current Recent Archive covered: '+result.sourceCount+' records / '+result.uniqueCount+' unique identities. Historical Archive backup contains '+String(result.backupPlays??'unknown')+' plays. Migration is now enabled; no records have been copied yet.','success')}catch(error){historicalMigrationApproval=null;$('runHistoricalMigrationBtn').disabled=true;migrationStatus(error.message||String(error),'error')}};$('runHistoricalMigrationBtn').onclick=runHistoricalMigrationBatch;$('optimizeLocalStorageBtn').onclick=optimizeLocalStorageNow;$('runReconciliationAuditBtn').onclick=runCaptureReconciliationAudit;$('exportReconciliationAuditBtn').onclick=exportCaptureReconciliationAudit;$('runCaptureEvidenceBtn').onclick=runCaptureEvidenceReport;$('exportCaptureEvidenceBtn').onclick=exportCaptureEvidenceReport;$('runLongSessionHealthBtn').onclick=runLongSessionHealthAudit;$('exportLongSessionHealthBtn').onclick=exportLongSessionHealthAudit;$('runHistoricalCoverageBtn').onclick=runHistoricalCoverageAudit;$('exportHistoricalCoverageBtn').onclick=exportHistoricalCoverageAudit;$('runGapIntelligenceBtn').onclick=runCaptureGapIntelligence;$('exportGapIntelligenceBtn').onclick=exportCaptureGapIntelligence;$('runCaptureIntegrityBtn').onclick=runCaptureIntegrityAudit;$('exportCaptureIntegrityBtn').onclick=exportCaptureIntegrityReport;$('runArchiveAuditBtn').onclick=runArchiveConsistencyAudit;$('exportArchiveAuditBtn').onclick=exportArchiveAudit;$('runContinuityAuditBtn').onclick=runCaptureContinuityAudit;$('exportContinuityAuditBtn').onclick=exportCaptureContinuityAudit;$('localDataPanel').addEventListener('toggle',()=>{if($('localDataPanel').open){renderLocalDataOverview();renderHistoricalMigrationPersistenceStatus()}});$('exportDiagnosticsBtn').onclick=exportDiagnostics;$('exportHistoryBtn').onclick=exportHistory;$('exportViewBtn').onclick=exportCurrentView;
 $('csvShortcutAction').onclick=()=>{state.view='recent';exportCurrentView()};
 $('results').addEventListener('click',e=>{const button=e.target.closest('[data-playlist-media-tool]');if(!button)return;const tool=button.dataset.playlistMediaTool;if(tool==='image')chooseCaptureMode('image');else if(tool==='images')showSongCaptureFiles('image');else if(tool==='pdf')chooseCaptureMode('pdf');else if(tool==='pdfs')showSongCaptureFiles('pdf')});

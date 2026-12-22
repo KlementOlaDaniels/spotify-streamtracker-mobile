@@ -148,7 +148,7 @@ describe("R14.97.11 Phase 1 frontend session migration",()=>{
  });
  it("updates permission feedback in place without rerendering or collapsing the curator manager",()=>{
   const start=appScript.indexOf("async function checkPlaylistAdminPermission()");
-  const end=appScript.indexOf("\\nasync function playlistApiMutation",start);
+  const end=appScript.indexOf("\nasync function playlistApiMutation",start);
   const body=appScript.slice(start,end);
   expect(start).toBeGreaterThanOrEqual(0);
   expect(body).toContain("const status=$('rotationManagerStatus')");

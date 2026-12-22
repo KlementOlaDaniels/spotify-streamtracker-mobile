@@ -54,6 +54,26 @@ describe("R14.97.09 frontend session migration",()=>{
   expect(catchBlock).toContain("render();");
   expect(body).toContain("Please connect your Spotify account.");
  });
+ it("compensates only exact Historical Archive additions after a failed cross-storage restore",()=>{
+  const start=appScript.indexOf("async function rollbackSnapshotAdditions(");
+  const end=appScript.indexOf("async function counts()",start);
+  const body=appScript.slice(start,end);
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(body).toContain("stableArchiveJson(req.result)!==stableArchiveJson(item.row)");
+  expect(body).toContain("tx.objectStore(row.store).delete(row.key)");
+  expect(body).toContain("Historical Archive compensation read-back found an imported identity still present");
+  expect(html).toContain("rollbackSnapshotAdditions(historicalRestoreStats.addedRows)");
+  expect(html).toContain("state.trackingRestoreIntegrityBlocked=true");
+  expect(html).toContain("Backup restore is PARTIAL and recovery is BLOCKED");
+ });
+ it("records exact inserted archive identities for safe compensation",()=>{
+  const start=appScript.indexOf("async function mergeSnapshot(snapshot)");
+  const end=appScript.indexOf("async function rollbackSnapshotAdditions",start);
+  const body=appScript.slice(start,end);
+  expect(body).toContain("addedRows:[]");
+  expect(body).toContain("stats.addedRows.push({store:item.name,key:primaryKey(item.name,item.row),row:JSON.parse(JSON.stringify(item.row))})");
+  expect(body).toContain("rollbackSnapshotAdditions");
+ });
  it("retains local archive and tracking stores during normal session checks",()=>{
   expect(html).toContain("sst_recent_archive");
   expect(html).toContain("sst_tracker_sessions");

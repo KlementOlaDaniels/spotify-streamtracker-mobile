@@ -146,6 +146,17 @@ describe("R14.97.11 Phase 1 frontend session migration",()=>{
   expect(appScript).toContain("checkPlaylistAdminPermission();return");
   expect(appScript).not.toContain("if(permission){requestPlaylistPermissions();return}");
  });
+ it("updates permission feedback in place without rerendering or collapsing the curator manager",()=>{
+  const start=appScript.indexOf("async function checkPlaylistAdminPermission()");
+  const end=appScript.indexOf("\\nasync function playlistApiMutation",start);
+  const body=appScript.slice(start,end);
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(body).toContain("const status=$('rotationManagerStatus')");
+  expect(body).toContain("status.textContent=");
+  expect(body).toContain("button.disabled=true");
+  expect(body).not.toContain("render()");
+  expect(body).toContain("fetch(API_ORIGIN+'/admin/status'");
+ });
  it("retains local archive and tracking stores during normal session checks",()=>{
   expect(html).toContain("sst_recent_archive");
   expect(html).toContain("sst_tracker_sessions");

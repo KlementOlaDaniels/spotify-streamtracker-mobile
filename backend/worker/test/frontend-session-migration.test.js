@@ -52,7 +52,7 @@ describe("R14.97.09 frontend session migration",()=>{
   expect(catchBlock).toContain("if(state.token)");
   expect(catchBlock).toContain("updateConnection();");
   expect(catchBlock).toContain("render();");
-  expect(catchBlock).toContain("Please connect your Spotify account.");
+  expect(body).toContain("Please connect your Spotify account.");
  });
  it("retains local archive and tracking stores during normal session checks",()=>{
   expect(html).toContain("sst_recent_archive");

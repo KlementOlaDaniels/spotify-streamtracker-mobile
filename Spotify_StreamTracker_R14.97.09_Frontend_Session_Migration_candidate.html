@@ -2370,13 +2370,9 @@ async function ensureToken(){
 }
 async function connect(){
  if(!API_ORIGIN.startsWith('https://')){notice('Secure StreamTracker authentication is not configured.');return}
- try{
-  const response=await fetch(API_ORIGIN+'/oauth/start',{method:'GET',credentials:'include',cache:'no-store',headers:{'Accept':'application/json'}});
-  if(!response.ok){let detail='';try{detail=(await response.json()).error||''}catch(_){}throw Error(detail||'Could not start secure Spotify sign-in (HTTP '+response.status+').')}
-  const data=await response.json();
-  if(!data||typeof data.authorizationUrl!=='string'||!data.authorizationUrl.startsWith('https://accounts.spotify.com/authorize?'))throw Error('Authentication service returned an invalid Spotify authorization link.');
-  location.assign(data.authorizationUrl);
- }catch(err){notice(err.message||'Could not start Spotify sign-in. Check your internet connection and try again.')}
+ // Start OAuth as a top-level navigation so the API can set its secure,
+ // HttpOnly browser-binding cookie before redirecting to Spotify.
+ location.assign(API_ORIGIN+'/oauth/start');
 }
 
 

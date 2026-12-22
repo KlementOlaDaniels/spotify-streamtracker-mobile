@@ -225,6 +225,20 @@ async function beginOAuth(request, env) {
       "set-cookie": oauthBindingCookie(browserBinding)
     }
   });
+  } catch (error) {
+    const errorName = String(error?.name || "Error").replace(/[^a-zA-Z0-9_]/g, "").slice(0, 48) || "Error";
+    const errorMessage = String(error?.message || "No error message")
+      .replace(/https?:\/\/\S+/gi, "[url]")
+      .replace(/(token|secret|authorization|cookie|verifier|state|code)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+      .slice(0, 180);
+    operationalEvent("oauth_start_exception", {
+      stage,
+      error_name: errorName,
+      error_message: errorMessage
+    });
+    try { error.oauthStage = stage; } catch (_) {}
+    throw error;
+  }
 }
 function callbackError(message, status = 400) {
   return json({ error: message }, status, { "set-cookie": clearOAuthBindingCookie() });
@@ -597,7 +611,7 @@ export default {
           ? json({
               authenticated: true,
               user: { spotifyUserId: p.spotifyUserId, displayName: p.displayName },
-              scopes: p.scopes.split(/\\s+/).filter(Boolean),
+              scopes: p.scopes.split(/\s+/).filter(Boolean),
               role: p.isAdmin ? "main_admin" : "user"
             }, 200, headers)
           : json({ authenticated: false }, 401, headers);
@@ -638,8 +652,8 @@ export default {
         path.startsWith("/spotify/") ? "/spotify/*" : "other";
       const errorName = String(error?.name || "Error").replace(/[^a-zA-Z0-9_]/g, "").slice(0, 48) || "Error";
       const errorMessage = String(error?.message || "No error message")
-        .replace(/https?:\\/\\/\\S+/gi, "[url]")
-        .replace(/(token|secret|authorization|cookie|verifier|state|code)\\s*[:=]\\s*[^\\s,;]+/gi, "$1=[redacted]")
+        .replace(/https?:\/\/\S+/gi, "[url]")
+        .replace(/(token|secret|authorization|cookie|verifier|state|code)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
         .slice(0, 180);
       operationalEvent("worker_error", {
         request_id: requestId,

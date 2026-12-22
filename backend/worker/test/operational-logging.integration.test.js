@@ -115,7 +115,7 @@ describe("operational event redaction", () => {
       status: 500,
       reason_code: "unhandled_worker_error"
     });
-    expect(lines.join("\\n")).not.toMatch(/DO_NOT_LOG_STATE|state=|code=|cookie=|token=/i);
+    expect(lines.join("\n")).not.toMatch(/DO_NOT_LOG_STATE|state=|code=|cookie=|token=/i);
   });
 
 });

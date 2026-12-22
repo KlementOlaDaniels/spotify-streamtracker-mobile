@@ -6,6 +6,20 @@ const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].m
 const appScript=scripts.at(-1);
 describe("R14.97.09 frontend session migration",()=>{
  it("parses the complete application script",()=>{expect(appScript).toBeTruthy();expect(()=>new Script(appScript)).not.toThrow()});
+ it("wires Connect Spotify to a top-level backend OAuth navigation",()=>{
+  expect(html).toContain("$('connectBtn').onclick=connect");
+  expect(appScript).toContain("location.assign(API_ORIGIN+'/oauth/start')");
+  const start=appScript.indexOf("async function connect()");
+  const end=appScript.indexOf("\n}",start)+2;
+  const body=appScript.slice(start,end);
+  expect(body).not.toContain("fetch(");
+  expect(body).not.toContain("authorizationUrl");
+ });
+ it("does not crash startup when the optional diagnostics Client ID field is absent",()=>{
+  expect(html).not.toContain('id="clientId"');
+  expect(appScript).toContain("const clientIdInput=$('clientId');if(clientIdInput)clientIdInput.addEventListener('input',renderOAuthSetupChecklist)");
+  expect(appScript).not.toContain("$('clientId').addEventListener('input',renderOAuthSetupChecklist)");
+ });
  it("uses the API host and backend-managed OAuth/session endpoints",()=>{
   expect(html).toContain("https://api.klementoladaniels.com");
   expect(html).toContain("API_ORIGIN+'/oauth/callback'");

@@ -384,7 +384,7 @@ async function callback(request, env) {
         encryption_key_version=excluded.encryption_key_version,
         scopes=excluded.scopes,
         access_expires_at=excluded.access_expires_at,
-        generation=spotify_connections.generation+1,
+        generation=spotify_connections.generation,
         disconnected_at=NULL,
         updated_at=excluded.updated_at`)
       .bind(

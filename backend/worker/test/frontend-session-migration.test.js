@@ -110,7 +110,8 @@ describe("R14.97.09 frontend session migration",()=>{
   expect(verified).toBeGreaterThanOrEqual(0);
   expect(release).toBeGreaterThan(verified);
   expect(clear).toBeGreaterThan(release);
-  expect(body.indexOf("clearTrackingRestoreBlockAfterVerifiedRecovery()",body.indexOf("historicalRestoreStats=await historicalArchive.mergeSnapshot"))).toBe(clear);
+  expect(body.lastIndexOf("clearTrackingRestoreBlockAfterVerifiedRecovery()")).toBe(clear);
+  expect(body.indexOf("clearTrackingRestoreBlockAfterVerifiedRecovery()",body.indexOf("historicalRestoreStats=await historicalArchive.mergeSnapshot"))).toBeLessThan(release);
  });
  it("retains local archive and tracking stores during normal session checks",()=>{
   expect(html).toContain("sst_recent_archive");

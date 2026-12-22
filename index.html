@@ -189,7 +189,7 @@ body.songs-view #otherStatsAnalytics{display:none!important}
 
 
 /* R14.96.25: equal-width playlist view selectors */
-.main-playlist-tabs{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;width:100%!important;min-width:0!important;gap:6px!important;box-sizing:border-box!important}
+.main-playlist-tabs{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;width:100%!important;min-width:0!important;gap:6px!important;box-sizing:border-box!important}
 .main-playlist-tabs button{display:block!important;width:100%!important;min-width:0!important;max-width:none!important;box-sizing:border-box!important;white-space:normal!important;text-align:center!important;justify-self:stretch!important}
 
 
@@ -5497,7 +5497,8 @@ async function refreshRecentlyPlayedForPlaylists(){
 }
 
 function renderMainPlaylists(){
- const tabbar='<div class="main-playlist-tabs" role="tablist" aria-label="Playlist views"><button type="button" role="tab" data-playlist-tab="recent" aria-selected="'+String(state.playlistTab==='recent')+'">Recently Played Playlists</button><button type="button" role="tab" data-playlist-tab="library" aria-selected="'+String(state.playlistTab==='library')+'">Library Playlists</button></div>';
+ const tabbar='<div class="main-playlist-tabs" role="tablist" aria-label="Playlist views"><button type="button" role="tab" data-playlist-tab="recent" aria-selected="'+String(state.playlistTab==='recent')+'">Recently Played Playlists</button><button type="button" role="tab" data-playlist-tab="library" aria-selected="'+String(state.playlistTab==='library')+'">Library Playlists</button><button type="button" role="tab" data-playlist-tab="automation" aria-selected="'+String(state.playlistTab==='automation')+'">Automation</button></div>';
+ if(state.playlistTab==='automation')return tabbar+'<section class="panel" aria-labelledby="playlistAutomationHeading"><h3 id="playlistAutomationHeading">Playlist Automation</h3><p class="muted">Your Spotify workflow automation workspace will appear here. You will be able to organise repetitive tasks and manage them from one place.</p><p class="muted">No automation has been configured yet.</p></section>';
  const pinned=(()=>{try{return new Set(JSON.parse(localStorage.getItem('sst_pinned_main_playlists')||'[]'))}catch(_){return new Set()}})();
  if(state.playlistTab==='recent'&&!state.selectedMainPlaylist){
   const recentRecords=(Array.isArray(state.data.recent)?state.data.recent:[]);

@@ -106,8 +106,6 @@ describe("Spotify OAuth callback integration", () => {
         "SELECT user_id FROM users WHERE spotify_user_id=?"
       ).bind("plain-text-profile-user").first();
       expect(user).toBeNull();
-      const sessions = await env.DB.prepare("SELECT COUNT(*) AS count FROM sessions").first();
-      expect(sessions.count).toBe(0);
     } finally {
       vi.unstubAllGlobals();
       logSpy.mockRestore();

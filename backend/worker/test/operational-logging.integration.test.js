@@ -90,34 +90,35 @@ describe("operational event redaction", () => {
   it("captures the OAuth start failure stage without logging request secrets", async () => {
     const lines = [];
     vi.spyOn(console, "log").mockImplementation(value => lines.push(String(value)));
-    const prepare = vi.spyOn(env.DB, "prepare").mockImplementation(() => {
-      throw new Error("synthetic D1 insert failure");
-    });
+    const digest = vi.spyOn(crypto.subtle, "digest").mockRejectedValue(
+      new Error("synthetic PKCE digest failure")
+    );
 
     try {
-      const response = await exports.default.fetch(new Request(
+      const request = new Request(
         "https://worker.test/oauth/start?state=DO_NOT_LOG_STATE",
         { headers: { Referer: "https://tracker.example.test/" } }
-      ), env);
+      );
+      const response = await exports.default.fetch(request, env);
 
       expect(response.status).toBe(500);
       const events = lines.map(line => JSON.parse(line));
       const oauthFailure = events.find(event => event.event === "oauth_start_exception");
       expect(oauthFailure).toMatchObject({
-        stage: "oauth_transaction_insert",
+        stage: "pkce_challenge_digest",
         error_name: "Error",
-        error_message: "synthetic D1 insert failure"
+        error_message: "synthetic PKCE digest failure"
       });
       const workerFailure = events.find(event => event.event === "worker_error");
       expect(workerFailure).toMatchObject({
         route: "/oauth/start",
-        stage: "oauth_transaction_insert",
+        stage: "pkce_challenge_digest",
         status: 500,
         reason_code: "unhandled_worker_error"
       });
       expect(lines.join("\n")).not.toMatch(/DO_NOT_LOG_STATE|state=|code=|cookie=|token=/i);
     } finally {
-      prepare.mockRestore();
+      digest.mockRestore();
     }
   });
 

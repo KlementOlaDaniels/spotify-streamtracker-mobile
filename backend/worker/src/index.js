@@ -135,6 +135,8 @@ async function audit(env, actor, action, target, outcome, details = {}) {
     ).run();
 }
 async function beginOAuth(request, env) {
+  let stage = "origin_validation";
+  try {
   // OAuth starts as a top-level navigation so the browser stores the
   // HttpOnly binding cookie in a first-party context. GET navigations do
   // not reliably include Origin, so validate the initiating page's Referer.
@@ -150,28 +152,34 @@ async function beginOAuth(request, env) {
   const allowedOAuthOrigin = !!initiatingOrigin && (env.ALLOWED_ORIGINS || "")
     .split(",").map(value => value.trim()).filter(Boolean).includes(initiatingOrigin);
   if (!allowedOAuthOrigin) return json({ error: "Origin is not allowed" }, 403);
+  stage = "configuration_validation";
   if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_REDIRECT_URI || !env.ALLOWED_ORIGINS) {
     return json({ error: "OAuth configuration is incomplete" }, 503);
   }
   // Fail before creating a transaction when token encryption is unavailable.
   // This is a configuration failure, not an unexpected server exception.
+  stage = "encryption_key_validation";
   try {
     await encryptionKey(env);
   } catch (_) {
     return json({ error: "OAuth encryption is not configured correctly" }, 503);
   }
 
+  stage = "pkce_and_nonce_generation";
   const state = randomToken(32);
   const verifier = randomToken(48);
   const browserBinding = randomToken(32);
+  stage = "pkce_challenge_digest";
   const challenge = b64url(new Uint8Array(
     await crypto.subtle.digest("SHA-256", encoder.encode(verifier))
   ));
   const transactionId = crypto.randomUUID();
   const now = Math.floor(Date.now() / 1000);
   const expiry = now + OAUTH_SECONDS;
+  stage = "verifier_encryption";
   const encrypted = await encrypt(env, verifier, `oauth:${transactionId}`);
 
+  stage = "oauth_transaction_insert";
   await env.DB.prepare(`INSERT INTO oauth_transactions
     (transaction_id,state_hash,browser_binding_hash,pkce_verifier_ciphertext,
      pkce_verifier_nonce,encryption_key_version,redirect_uri,expires_at,created_at)
@@ -188,6 +196,7 @@ async function beginOAuth(request, env) {
       now
     ).run();
 
+  stage = "authorization_url_construction";
   const authorizationUrl = new URL("https://accounts.spotify.com/authorize");
   authorizationUrl.search = new URLSearchParams({
     client_id: env.SPOTIFY_CLIENT_ID,
@@ -207,6 +216,7 @@ async function beginOAuth(request, env) {
 
   // Redirect in the same top-level navigation. This makes the binding
   // cookie first-party before Spotify redirects back to this API origin.
+  stage = "redirect_response_construction";
   return new Response(null, {
     status: 302,
     headers: {
@@ -520,48 +530,58 @@ export default {
   },
 
   async fetch(request, env) {
-    const url = new URL(request.url);
-    const path = url.pathname;
-    const headers = cors(request, env);
-
-    if (request.method === "OPTIONS") {
-      if (!allowedOrigin(request, env)) return new Response(null, { status: 403 });
-      return new Response(null, {
-        status: 204,
-        headers: {
-          ...headers,
-          "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
-          "access-control-allow-headers": "content-type",
-          "access-control-max-age": "86400"
-        }
-      });
-    }
-
-    const requestId = crypto.randomUUID();
-    const observed = async (event, route, operation) => {
-      const startedAt = Date.now();
-      try {
-        const response = await operation();
-        operationalEvent(event, {
-          request_id: requestId,
-          route,
-          outcome: response.status < 400 ? "success" : response.status < 500 ? "denied" : "failure",
-          status: response.status,
-          duration_ms: Math.max(0, Date.now() - startedAt)
-        });
-        return response;
-      } catch (error) {
-        operationalEvent(event, {
-          request_id: requestId,
-          route,
-          outcome: "failure",
-          reason_code: "operation_failed",
-          duration_ms: Math.max(0, Date.now() - startedAt)
-        });
-        throw error;
-      }
-    };
+    let url;
+    let path = "unknown";
+    let headers = {};
+    let requestId = "unassigned";
+    let stage = "request_initialization";
     try {
+      url = new URL(request.url);
+      path = url.pathname;
+      stage = "cors_initialization";
+      headers = cors(request, env);
+
+      if (request.method === "OPTIONS") {
+        if (!allowedOrigin(request, env)) return new Response(null, { status: 403 });
+        return new Response(null, {
+          status: 204,
+          headers: {
+            ...headers,
+            "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
+            "access-control-allow-headers": "content-type",
+            "access-control-max-age": "86400"
+          }
+        });
+      }
+
+      stage = "request_id_generation";
+      requestId = crypto.randomUUID();
+      const observed = async (event, route, operation) => {
+        const startedAt = Date.now();
+        try {
+          const response = await operation();
+          operationalEvent(event, {
+            request_id: requestId,
+            route,
+            outcome: response.status < 400 ? "success" : response.status < 500 ? "denied" : "failure",
+            status: response.status,
+            duration_ms: Math.max(0, Date.now() - startedAt)
+          });
+          return response;
+        } catch (error) {
+          operationalEvent(event, {
+            request_id: requestId,
+            route,
+            outcome: "failure",
+            reason_code: "operation_failed",
+            stage: error?.oauthStage || "route_operation",
+            duration_ms: Math.max(0, Date.now() - startedAt)
+          });
+          throw error;
+        }
+      };
+
+      stage = "route_dispatch";
       if (path === "/health" && request.method === "GET") {
         return json({ ok: true, service: "streamtracker-phase1-api", phase: "1" }, 200, headers);
       }
@@ -577,7 +597,7 @@ export default {
           ? json({
               authenticated: true,
               user: { spotifyUserId: p.spotifyUserId, displayName: p.displayName },
-              scopes: p.scopes.split(/\s+/).filter(Boolean),
+              scopes: p.scopes.split(/\\s+/).filter(Boolean),
               role: p.isAdmin ? "main_admin" : "user"
             }, 200, headers)
           : json({ authenticated: false }, 401, headers);
@@ -611,14 +631,22 @@ export default {
         return json({ authorized: true, role: "main_admin" }, 200, headers);
       }
       return json({ error: "Not found" }, 404, headers);
-    } catch (_) {
+    } catch (error) {
       const route = path === "/oauth/start" || path === "/oauth/callback" ||
         path === "/auth/me" || path === "/auth/logout" ||
         path === "/admin/status" || path === "/health" ? path :
         path.startsWith("/spotify/") ? "/spotify/*" : "other";
+      const errorName = String(error?.name || "Error").replace(/[^a-zA-Z0-9_]/g, "").slice(0, 48) || "Error";
+      const errorMessage = String(error?.message || "No error message")
+        .replace(/https?:\\/\\/\\S+/gi, "[url]")
+        .replace(/(token|secret|authorization|cookie|verifier|state|code)\\s*[:=]\\s*[^\\s,;]+/gi, "$1=[redacted]")
+        .slice(0, 180);
       operationalEvent("worker_error", {
         request_id: requestId,
         route,
+        stage: error?.oauthStage || stage,
+        error_name: errorName,
+        error_message: errorMessage,
         outcome: "failure",
         status: 500,
         reason_code: "unhandled_worker_error"
@@ -631,5 +659,4 @@ export default {
         requestId
       }, 500, failureHeaders);
     }
-  }
-};
+  }};

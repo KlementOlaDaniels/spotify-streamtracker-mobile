@@ -86,4 +86,36 @@ describe("operational event redaction", () => {
     expect(lines.join("\n")).not.toMatch(/privatePlaylist123|DO_NOT_LOG_QUERY|limit=100/i);
   });
 
+
+  it("captures the OAuth start failure stage without logging request secrets", async () => {
+    const lines = [];
+    vi.spyOn(console, "log").mockImplementation(value => lines.push(String(value)));
+    const failingEnv = Object.create(env);
+    Object.defineProperty(failingEnv, "DB", {
+      value: { prepare() { throw new Error("synthetic D1 insert failure"); } }
+    });
+
+    const response = await exports.default.fetch(new Request(
+      "https://worker.test/oauth/start?state=DO_NOT_LOG_STATE",
+      { headers: { Referer: "https://tracker.example.test/" } }
+    ), failingEnv);
+
+    expect(response.status).toBe(500);
+    const events = lines.map(line => JSON.parse(line));
+    const oauthFailure = events.find(event => event.event === "oauth_start_exception");
+    expect(oauthFailure).toMatchObject({
+      stage: "oauth_transaction_insert",
+      error_name: "Error",
+      error_message: "synthetic D1 insert failure"
+    });
+    const workerFailure = events.find(event => event.event === "worker_error");
+    expect(workerFailure).toMatchObject({
+      route: "/oauth/start",
+      stage: "oauth_transaction_insert",
+      status: 500,
+      reason_code: "unhandled_worker_error"
+    });
+    expect(lines.join("\\n")).not.toMatch(/DO_NOT_LOG_STATE|state=|code=|cookie=|token=/i);
+  });
+
 });

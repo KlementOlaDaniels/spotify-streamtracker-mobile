@@ -142,7 +142,7 @@ describe("R14.97.11 Phase 1 frontend session migration",()=>{
   expect(body).toContain("response.status===403");
   expect(body).toContain("Restricted — Main Admin permission required");
   expect(body).toContain("response.status===401");
-  expect(body).toContain("rotationUiStatus=");
+  expect(body).toContain("status.textContent=");
   expect(appScript).toContain("checkPlaylistAdminPermission();return");
   expect(appScript).not.toContain("if(permission){requestPlaylistPermissions();return}");
  });

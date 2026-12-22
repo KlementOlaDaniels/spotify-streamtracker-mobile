@@ -52,3 +52,22 @@ jobs:
         run: timeout 3m npx vitest run --reporter=verbose test/identity-session.integration.test.js
       - name: Check Worker security contract
         run: node --test backend/worker/test/security-contract.test.js
+      - name: Smoke-test isolated R14.97.11 Worker Version URL
+        run: |
+          node --input-type=module <<'NODE'
+          const base = 'https://phase1-oauth-candidate-streamtracker-phase1-api.streamtracker-phase1.workers.dev';
+          const health = await fetch(base + '/health');
+          if (!health.ok) throw new Error('Version URL health returned ' + health.status);
+          const payload = await health.json();
+          if (payload.ok !== true || payload.service !== 'streamtracker-phase1-api' || payload.phase !== '1') {
+            throw new Error('Unexpected Worker health payload: ' + JSON.stringify(payload));
+          }
+          const denied = await fetch(base + '/oauth/start', {
+            redirect: 'manual',
+            headers: { Origin: 'null' }
+          });
+          if (denied.status !== 403) {
+            throw new Error('Untrusted opaque Origin without Referer should be rejected; got ' + denied.status);
+          }
+          console.log('Version URL health passed; untrusted opaque Origin correctly rejected.');
+          NODE

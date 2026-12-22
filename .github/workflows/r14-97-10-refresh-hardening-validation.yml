@@ -21,6 +21,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check weekly-cycle acceptance contract
+        run: node tests/weekly-cycle-acceptance-contract.test.js
       - name: Check Worker JavaScript syntax
         run: node --check backend/worker/src/index.js
       - name: Install Worker test dependencies

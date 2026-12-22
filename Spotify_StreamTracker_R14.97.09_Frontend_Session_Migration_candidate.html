@@ -5250,7 +5250,7 @@ async function importHistoryBackup(file){
   try{
    const released=await releaseTrackingLock(restoreLockSessionId);
    if(released===false)throw Error(state.trackingStorageWarning||'The tracking lease release operation reported failure.');
-   if(restoreGuardStarted&&restoreOperationVerified&&!clearTrackingRestoreBlockAfterVerifiedRecovery()){
+   if(restoreOperationVerified&&state.trackingRestoreIntegrityBlocked&&!clearTrackingRestoreBlockAfterVerifiedRecovery()){
     const recoveryWarning='Tracking remains BLOCKED: restore data passed verification and the cross-tab lease was released, but the persistent recovery marker could not be removed and verified.';
     state.trackingRestoreIntegrityBlocked=true;state.trackingStorageWarning=recoveryWarning;
     lastBackupRestoreReportStatus='recovery-blocked';lastBackupRestoreReport+='\nTracking recovery status: BLOCKED — persistent safety marker removal could not be verified.';

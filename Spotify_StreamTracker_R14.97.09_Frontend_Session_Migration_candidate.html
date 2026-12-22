@@ -5210,7 +5210,11 @@ async function importHistoryBackup(file){
      throw new Error(detail);
     }
    }
-   if(state.trackingRestoreIntegrityBlocked&&!(historicalRestoreStats&&historicalRestoreStats.addedRows&&historicalRestoreStats.addedRows.length))clearTrackingRestoreBlockAfterVerifiedRecovery();
+   if(state.trackingRestoreIntegrityBlocked&&!(historicalRestoreStats&&historicalRestoreStats.addedRows&&historicalRestoreStats.addedRows.length)){
+    const failureText=String(restoreError&&restoreError.message||restoreError);
+    if(/Recovery is blocked|could not be safely compensated|compensation could not be verified/i.test(failureText))blockTrackingAfterRestoreFailure(failureText);
+    else clearTrackingRestoreBlockAfterVerifiedRecovery();
+   }
    throw restoreError;
   }
   let cursorStatus;

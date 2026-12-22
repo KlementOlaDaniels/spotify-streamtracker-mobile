@@ -74,6 +74,24 @@ describe("R14.97.09 frontend session migration",()=>{
   expect(body).toContain("stats.addedRows.push({store:item.name,key:primaryKey(item.name,item.row),row:JSON.parse(JSON.stringify(item.row))})");
   expect(body).toContain("rollbackSnapshotAdditions");
  });
+ it("persists a restore guard before the IndexedDB merge and clears it only after verified completion",()=>{
+  const begin=appScript.indexOf("function beginTrackingRestoreGuard()");
+  const merge=appScript.indexOf("historicalRestoreStats=await historicalArchive.mergeSnapshot");
+  const success=appScript.indexOf("clearTrackingRestoreBlockAfterVerifiedRecovery()",merge);
+  expect(begin).toBeGreaterThanOrEqual(0);
+  expect(merge).toBeGreaterThan(begin);
+  expect(success).toBeGreaterThan(merge);
+  expect(appScript.slice(begin,merge)).toContain("localStorage.setItem(RESTORE_BLOCK_STORAGE_KEY,marker)");
+  expect(appScript.slice(begin,merge)).toContain("restore guard read-back mismatch");
+ });
+ it("does not clear the restore guard when archive compensation is reported blocked",()=>{
+  const start=appScript.indexOf("}catch(restoreError){",appScript.indexOf("historicalRestoreStats=await historicalArchive.mergeSnapshot"));
+  const end=appScript.indexOf("let cursorStatus;",start);
+  const body=appScript.slice(start,end);
+  expect(body).toContain("Recovery is blocked");
+  expect(body).toContain("blockTrackingAfterRestoreFailure(failureText)");
+  expect(body).toContain("clearTrackingRestoreBlockAfterVerifiedRecovery()");
+ });
  it("retains local archive and tracking stores during normal session checks",()=>{
   expect(html).toContain("sst_recent_archive");
   expect(html).toContain("sst_tracker_sessions");

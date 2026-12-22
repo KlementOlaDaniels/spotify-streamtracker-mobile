@@ -174,8 +174,8 @@ async function beginOAuth(request, env) {
 
   await env.DB.prepare(`INSERT INTO oauth_transactions
     (transaction_id,state_hash,browser_binding_hash,pkce_verifier_ciphertext,
-     pkce_verifier_nonce,encryption_key_version,redirect_uri,expires_at,created_at)
-    VALUES(?,?,?,?,?,?,?,?,?)`)
+     pkce_verifier_nonce,encryption_key_version,redirect_uri,app_origin,expires_at,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?)`)
     .bind(
       transactionId,
       await sha256(state),
@@ -184,6 +184,7 @@ async function beginOAuth(request, env) {
       encrypted.nonce,
       env.ENCRYPTION_KEY_VERSION || "v1",
       env.SPOTIFY_REDIRECT_URI,
+      initiatingOrigin,
       expiry,
       now
     ).run();
@@ -342,8 +343,12 @@ async function callback(request, env) {
       )
   ]);
 
-  const origin = (env.ALLOWED_ORIGINS || "")
-    .split(",").map(value => value.trim()).filter(Boolean)[0];
+  // Return to the exact allowlisted app origin that initiated this OAuth flow.
+  // The first allowlist entry may be production while this flow began on preview.
+  const origin = tx.app_origin && (env.ALLOWED_ORIGINS || "")
+    .split(",").map(value => value.trim()).includes(tx.app_origin)
+      ? tx.app_origin
+      : "";
   const responseHeaders = new Headers({ Location: origin || "/" });
   responseHeaders.append("Set-Cookie", cookieHeader(sessionToken));
   responseHeaders.append("Set-Cookie", clearOAuthBindingCookie());

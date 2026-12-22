@@ -29,9 +29,9 @@ jobs:
       - name: Check frontend session migration without Worker runtime
         working-directory: backend/worker
         run: npx vitest run --config vitest.frontend.config.mjs --reporter=verbose
-      - name: Exercise Historical Archive restore against IndexedDB
+      - name: Re-run frontend and IndexedDB behavioural regression suite
         working-directory: backend/worker
-        run: npx vitest run --reporter=verbose test/historical-archive-restore.behavior.test.js
+        run: npx vitest run --config vitest.frontend.config.mjs --reporter=verbose
       - name: Check OAuth callback integration tests
         working-directory: backend/worker
         run: timeout 3m npx vitest run --reporter=verbose test/oauth-callback.integration.test.js

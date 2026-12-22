@@ -92,6 +92,26 @@ describe("R14.97.09 frontend session migration",()=>{
   expect(body).toContain("blockTrackingAfterRestoreFailure(failureText)");
   expect(body).toContain("clearTrackingRestoreBlockAfterVerifiedRecovery()");
  });
+ it("does not clear the restore guard when guard persistence itself fails",()=>{
+  const start=appScript.indexOf("async function importHistoryBackup");
+  const end=appScript.indexOf("function formatDuration",start);
+  const body=appScript.slice(start,end);
+  expect(body).toContain("restoreGuardStarted=false");
+  expect(body).toContain("beginTrackingRestoreGuard();restoreGuardStarted=true;");
+  expect(body).toContain("if(restoreGuardStarted&&state.trackingRestoreIntegrityBlocked");
+ });
+ it("clears the restore guard only after all restore work and lease release succeed",()=>{
+  const start=appScript.indexOf("async function importHistoryBackup");
+  const end=appScript.indexOf("function formatDuration",start);
+  const body=appScript.slice(start,end);
+  const verified=body.indexOf("restoreOperationVerified=true;");
+  const release=body.indexOf("await releaseTrackingLock(restoreLockSessionId)");
+  const clear=body.indexOf("restoreGuardStarted&&restoreOperationVerified&&!clearTrackingRestoreBlockAfterVerifiedRecovery()");
+  expect(verified).toBeGreaterThanOrEqual(0);
+  expect(release).toBeGreaterThan(verified);
+  expect(clear).toBeGreaterThan(release);
+  expect(body.indexOf("clearTrackingRestoreBlockAfterVerifiedRecovery()",body.indexOf("historicalRestoreStats=await historicalArchive.mergeSnapshot"))).toBe(clear);
+ });
  it("retains local archive and tracking stores during normal session checks",()=>{
   expect(html).toContain("sst_recent_archive");
   expect(html).toContain("sst_tracker_sessions");

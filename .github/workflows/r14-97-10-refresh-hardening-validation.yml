@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - streamtracker-r14-97-10-refresh-hardening
+      - streamtracker-r14-97-11-oauth-first-party-cookie
   pull_request:
     branches:
       - streamtracker-r14-97-09-frontend-session-migration

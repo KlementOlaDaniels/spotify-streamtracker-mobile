@@ -1727,6 +1727,21 @@ function blockTrackingAfterRestoreFailure(detail){
   markStorageIntegrityIssue('restore_block_marker','Persistent safety marker write/read-back failed.');
  }
 }
+function beginTrackingRestoreGuard(){
+ const detail='A backup restore was interrupted or is still in progress. Historical Archive and browser storage must be checked before live tracking can resume.';
+ const marker=JSON.stringify({version:1,blocked:true,detail,phase:'in_progress',at:Date.now()});
+ try{
+  localStorage.setItem(RESTORE_BLOCK_STORAGE_KEY,marker);
+  if(localStorage.getItem(RESTORE_BLOCK_STORAGE_KEY)!==marker)throw Error('restore guard read-back mismatch');
+ }catch(error){
+  state.trackingRestoreIntegrityBlocked=true;
+  state.trackingStorageWarning='LIVE TRACKING BLOCKED: unable to persist and verify the backup-restore safety guard. Do not reload, close this page or start tracking.';
+  markStorageIntegrityIssue('restore_block_marker',String(error&&error.message||error));
+  throw new Error(state.trackingStorageWarning);
+ }
+ state.trackingRestoreIntegrityBlocked=true;
+ state.trackingStorageWarning='LIVE TRACKING BLOCKED: backup restore is in progress. Tracking will remain blocked until both storage systems are verified.';
+}
 function clearTrackingRestoreBlockAfterVerifiedRecovery(){
  try{
   localStorage.removeItem(RESTORE_BLOCK_STORAGE_KEY);
@@ -5173,9 +5188,14 @@ async function importHistoryBackup(file){
   },async()=>{
    // Additive IndexedDB restore runs as a pre-commit check while archive-write
    // ownership is held. Existing identities are never overwritten.
+   if(Object.prototype.hasOwnProperty.call(backup,'historical_archive'))beginTrackingRestoreGuard();
    if(Object.prototype.hasOwnProperty.call(backup,'historical_archive'))historicalRestoreStats=await historicalArchive.mergeSnapshot(backup.historical_archive);
    if(!await renewTrackingLock(restoreLockSessionId))throw Error('Backup restore lost its cross-tab exclusive lease after archive ownership was acquired. No imported values were written. Stop tracking in other tabs and retry.');
-  });}catch(restoreError){
+  });
+  if(historicalRestoreStats||Object.prototype.hasOwnProperty.call(backup,'historical_archive')){
+   if(!clearTrackingRestoreBlockAfterVerifiedRecovery())throw new Error('Restore storage writes verified, but the persistent restore guard could not be cleared. Live tracking remains blocked.');
+  }
+ }catch(restoreError){
    if(historicalRestoreStats&&historicalRestoreStats.addedRows&&historicalRestoreStats.addedRows.length){
     try{
      const compensation=await historicalArchive.rollbackSnapshotAdditions(historicalRestoreStats.addedRows);
@@ -5190,6 +5210,7 @@ async function importHistoryBackup(file){
      throw new Error(detail);
     }
    }
+   if(state.trackingRestoreIntegrityBlocked&&!(historicalRestoreStats&&historicalRestoreStats.addedRows&&historicalRestoreStats.addedRows.length))clearTrackingRestoreBlockAfterVerifiedRecovery();
    throw restoreError;
   }
   let cursorStatus;

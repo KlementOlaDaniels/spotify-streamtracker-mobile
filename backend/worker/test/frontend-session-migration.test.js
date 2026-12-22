@@ -130,6 +130,22 @@ describe("R14.97.11 Phase 1 frontend session migration",()=>{
   expect(finalClear).toBeGreaterThan(release);
   expect(body.indexOf("clearTrackingRestoreBlockAfterVerifiedRecovery()",body.indexOf("historicalRestoreStats=await historicalArchive.mergeSnapshot"))).toBeLessThan(release);
  });
+ it("checks protected Main Admin authorization through the backend and shows explicit outcomes",()=>{
+  const start=appScript.indexOf("async function checkPlaylistAdminPermission()");
+  const end=appScript.indexOf("\nasync function playlistApiMutation",start);
+  const body=appScript.slice(start,end);
+  expect(start).toBeGreaterThanOrEqual(0);
+  expect(body).toContain("fetch(API_ORIGIN+'/admin/status'");
+  expect(body).toContain("credentials:'include'");
+  expect(body).toContain("response.status===200&&data.authorized===true&&data.role==='main_admin'");
+  expect(body).toContain("Authorized — Main Admin");
+  expect(body).toContain("response.status===403");
+  expect(body).toContain("Restricted — Main Admin permission required");
+  expect(body).toContain("response.status===401");
+  expect(body).toContain("rotationUiStatus=");
+  expect(appScript).toContain("checkPlaylistAdminPermission();return");
+  expect(appScript).not.toContain("if(permission){requestPlaylistPermissions();return}");
+ });
  it("retains local archive and tracking stores during normal session checks",()=>{
   expect(html).toContain("sst_recent_archive");
   expect(html).toContain("sst_tracker_sessions");

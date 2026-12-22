@@ -5143,7 +5143,7 @@ async function importHistoryBackup(file){
   // Renew live-capture ownership only AFTER archive ownership is secured, so a
   // wait for another writer cannot silently consume the tracking lease.
   // Re-read the persisted archive only after acquiring archive-write ownership. 
-  let restoreJournal=null,historicalRestoreStats=null;
+  let restoreJournal=null,historicalRestoreStats=null,restoreGuardStarted=false,restoreOperationVerified=false;
   const restoreRows=[];let verifyOk=true,actualRecent=0,actualSessions=0,actualCursor=cursorBeforeImport,actualSnapshots=0;
   try{await withRecentArchiveWriteLock(()=>{
    if(staged.has('sst_recent_archive')&&Array.isArray(backup.recent_archive)){
@@ -5188,13 +5188,10 @@ async function importHistoryBackup(file){
   },async()=>{
    // Additive IndexedDB restore runs as a pre-commit check while archive-write
    // ownership is held. Existing identities are never overwritten.
-   if(Object.prototype.hasOwnProperty.call(backup,'historical_archive'))beginTrackingRestoreGuard();
+   if(Object.prototype.hasOwnProperty.call(backup,'historical_archive')){beginTrackingRestoreGuard();restoreGuardStarted=true;}
    if(Object.prototype.hasOwnProperty.call(backup,'historical_archive'))historicalRestoreStats=await historicalArchive.mergeSnapshot(backup.historical_archive);
    if(!await renewTrackingLock(restoreLockSessionId))throw Error('Backup restore lost its cross-tab exclusive lease after archive ownership was acquired. No imported values were written. Stop tracking in other tabs and retry.');
   });
-  if(historicalRestoreStats||Object.prototype.hasOwnProperty.call(backup,'historical_archive')){
-   if(!clearTrackingRestoreBlockAfterVerifiedRecovery())throw new Error('Restore storage writes verified, but the persistent restore guard could not be cleared. Live tracking remains blocked.');
-  }
  }catch(restoreError){
    if(historicalRestoreStats&&historicalRestoreStats.addedRows&&historicalRestoreStats.addedRows.length){
     try{
@@ -5210,7 +5207,7 @@ async function importHistoryBackup(file){
      throw new Error(detail);
     }
    }
-   if(state.trackingRestoreIntegrityBlocked&&!(historicalRestoreStats&&historicalRestoreStats.addedRows&&historicalRestoreStats.addedRows.length)){
+   if(restoreGuardStarted&&state.trackingRestoreIntegrityBlocked&&!(historicalRestoreStats&&historicalRestoreStats.addedRows&&historicalRestoreStats.addedRows.length)){
     const failureText=String(restoreError&&restoreError.message||restoreError);
     if(/Recovery is blocked|could not be safely compensated|compensation could not be verified/i.test(failureText))blockTrackingAfterRestoreFailure(failureText);
     else clearTrackingRestoreBlockAfterVerifiedRecovery();
@@ -5232,15 +5229,6 @@ async function importHistoryBackup(file){
   state.trackingCursor=actualCursor;
   staged.forEach((value,key)=>clearStorageIntegrityIssue(key));
   // Only a complete import whose every staged value passed read-back can clear a prior rollback safety block.
-  const restoreBlockCleared=clearTrackingRestoreBlockAfterVerifiedRecovery();
-  if(!restoreBlockCleared){
-   const recoveryWarning='Tracking remains BLOCKED: the restored data passed read-back verification, but the persistent safety marker could not be removed and verified.';
-   restoreRows.push(['Tracking recovery status','BLOCKED · '+recoveryWarning]);
-   lastBackupRestoreReport+='\nTracking recovery status: BLOCKED — persistent safety marker removal could not be verified.';
-   lastBackupRestoreReportStatus='recovery-blocked';
-   renderBackupRestoreReport(lastBackupRestoreReport,restoreRows);
-   $('exportRestoreReportBtn').disabled=true;
-  }
   if(staged.has('sst_tracker_sessions'))state.trackingStorageWarning='';
   if(staged.has('sst_recent_archive')){
    try{state.data.recent=JSON.parse(staged.get('sst_recent_archive'))}catch(_){}
@@ -5253,6 +5241,7 @@ async function importHistoryBackup(file){
   renderTrackerStatus();
   if(state.trackingRestoreIntegrityBlocked)notice('Backup data was restored and verified, but live tracking remains BLOCKED because the persistent recovery marker could not be cleared.');
   else toast('Backup merged ('+(backupIntegrity.includes('verified')?backupIntegrity:'legacy file · no checksum')+'): '+counts.snapshotsAdded+' new snapshots, '+counts.recentAdded+' new recent records, '+sessionsFound+' tracking sessions and '+recoveryImported+' new recovery records.');
+  restoreOperationVerified=true;
  }catch(err){
   const message=err.message||'The backup could not be imported.';
   renderBackupImportStatus('Backup import rejected or not completed',message,'error');
@@ -5261,6 +5250,12 @@ async function importHistoryBackup(file){
   try{
    const released=await releaseTrackingLock(restoreLockSessionId);
    if(released===false)throw Error(state.trackingStorageWarning||'The tracking lease release operation reported failure.');
+   if(restoreGuardStarted&&restoreOperationVerified&&!clearTrackingRestoreBlockAfterVerifiedRecovery()){
+    const recoveryWarning='Tracking remains BLOCKED: restore data passed verification and the cross-tab lease was released, but the persistent recovery marker could not be removed and verified.';
+    state.trackingRestoreIntegrityBlocked=true;state.trackingStorageWarning=recoveryWarning;
+    lastBackupRestoreReportStatus='recovery-blocked';lastBackupRestoreReport+='\nTracking recovery status: BLOCKED — persistent safety marker removal could not be verified.';
+    renderBackupRestoreReport(lastBackupRestoreReport,[['Tracking recovery status',recoveryWarning]]);$('exportRestoreReportBtn').disabled=true;notice(recoveryWarning);
+   }
   }catch(releaseError){
    const releaseMessage='The restore operation could not confirm release of its cross-tab storage lease. Check other tabs before starting live tracking again. '+(releaseError&&releaseError.message?releaseError.message:'');
    // A committed restore may have passed read-back, but an unconfirmed lease

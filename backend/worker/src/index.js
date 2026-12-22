@@ -138,7 +138,11 @@ async function beginOAuth(request, env) {
   // OAuth starts as a top-level navigation so the browser stores the
   // HttpOnly binding cookie in a first-party context. GET navigations do
   // not reliably include Origin, so validate the initiating page's Referer.
-  let initiatingOrigin = request.headers.get("Origin");
+  // Some browsers/webviews serialize an opaque navigation origin as the
+  // literal string "null". Treat that as absent and fall back to Referer;
+  // never let an opaque Origin mask a valid, allowlisted page origin.
+  const headerOrigin = request.headers.get("Origin");
+  let initiatingOrigin = headerOrigin && headerOrigin !== "null" ? headerOrigin : "";
   if (!initiatingOrigin) {
     try { initiatingOrigin = new URL(request.headers.get("Referer") || "").origin; }
     catch (_) { initiatingOrigin = ""; }

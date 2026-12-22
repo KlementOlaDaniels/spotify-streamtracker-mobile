@@ -5209,7 +5209,7 @@ async function importHistoryBackup(file){
    }
    if(restoreGuardStarted&&state.trackingRestoreIntegrityBlocked&&!(historicalRestoreStats&&historicalRestoreStats.addedRows&&historicalRestoreStats.addedRows.length)){
     const failureText=String(restoreError&&restoreError.message||restoreError);
-    if(/Recovery is blocked|could not be safely compensated|compensation could not be verified/i.test(failureText))blockTrackingAfterRestoreFailure(failureText);
+    if(/Recovery is blocked|could not be safely compensated|compensation could not be verified|rollback could not be fully verified|rollback could not be confirmed|live tracking has been blocked|safety marker could not be verified/i.test(failureText))blockTrackingAfterRestoreFailure(failureText);
     else clearTrackingRestoreBlockAfterVerifiedRecovery();
    }
    throw restoreError;

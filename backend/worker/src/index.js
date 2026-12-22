@@ -293,16 +293,59 @@ async function callback(request, env) {
       code_verifier: verifier
     })
   });
-  const tokens = await tokenResponse.json();
+  const tokenResponseText = await tokenResponse.text();
+  let tokens;
+  try {
+    tokens = JSON.parse(tokenResponseText);
+  } catch (_) {
+    operationalEvent("oauth_provider_response_invalid_json", {
+      provider: "spotify_token",
+      stage: "token_exchange_response",
+      status: tokenResponse.status,
+      content_type: tokenResponse.headers.get("content-type") || "unknown",
+      response_excerpt: tokenResponseText.replace(/https?:\/\/\S+/gi, "[url]")
+        .replace(/(token|secret|authorization|cookie|verifier|state|code)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+        .replace(/\s+/g, " ").slice(0, 120)
+    });
+    return callbackError("Spotify token exchange returned an invalid response", 502);
+  }
   if (!tokenResponse.ok || !tokens.access_token || !tokens.refresh_token) {
+    operationalEvent("oauth_provider_response_rejected", {
+      provider: "spotify_token",
+      stage: "token_exchange_response",
+      status: tokenResponse.status,
+      has_access_token: !!tokens.access_token,
+      has_refresh_token: !!tokens.refresh_token
+    });
     return callbackError("Spotify token exchange failed", 502);
   }
 
   const meResponse = await fetch("https://api.spotify.com/v1/me", {
     headers: { Authorization: `Bearer ${tokens.access_token}` }
   });
-  const me = await meResponse.json();
+  const profileResponseText = await meResponse.text();
+  let me;
+  try {
+    me = JSON.parse(profileResponseText);
+  } catch (_) {
+    operationalEvent("oauth_provider_response_invalid_json", {
+      provider: "spotify_profile",
+      stage: "spotify_identity_response",
+      status: meResponse.status,
+      content_type: meResponse.headers.get("content-type") || "unknown",
+      response_excerpt: profileResponseText.replace(/https?:\/\/\S+/gi, "[url]")
+        .replace(/(token|secret|authorization|cookie|verifier|state|code)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+        .replace(/\s+/g, " ").slice(0, 120)
+    });
+    return callbackError("Spotify identity verification returned an invalid response", 502);
+  }
   if (!meResponse.ok || !me.id) {
+    operationalEvent("oauth_provider_response_rejected", {
+      provider: "spotify_profile",
+      stage: "spotify_identity_response",
+      status: meResponse.status,
+      has_spotify_user_id: !!me.id
+    });
     return callbackError("Spotify identity verification failed", 502);
   }
 

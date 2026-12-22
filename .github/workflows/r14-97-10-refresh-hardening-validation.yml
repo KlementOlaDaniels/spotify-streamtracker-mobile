@@ -6,6 +6,7 @@ on:
       - streamtracker-r14-97-10-refresh-hardening
       - streamtracker-r14-97-11-oauth-first-party-cookie
       - phase1/oauth-start-exception-diagnostics
+      - phase1/oauth-profile-response-guard
   pull_request:
     branches:
       - main

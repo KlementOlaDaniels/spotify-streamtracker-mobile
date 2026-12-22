@@ -106,7 +106,7 @@ describe("R14.97.09 frontend session migration",()=>{
   const body=appScript.slice(start,end);
   const verified=body.indexOf("restoreOperationVerified=true;");
   const release=body.indexOf("await releaseTrackingLock(restoreLockSessionId)");
-  const clear=body.indexOf("restoreGuardStarted&&restoreOperationVerified&&!clearTrackingRestoreBlockAfterVerifiedRecovery()");
+  const clear=body.indexOf("restoreOperationVerified&&state.trackingRestoreIntegrityBlocked&&!clearTrackingRestoreBlockAfterVerifiedRecovery()");
   expect(verified).toBeGreaterThanOrEqual(0);
   expect(release).toBeGreaterThan(verified);
   expect(clear).toBeGreaterThan(release);

@@ -488,4 +488,40 @@ describe("Spotify OAuth callback integration", () => {
     }
   });
 
+
+  it("starts OAuth as a top-level navigation and sets the browser-binding cookie first-party", async () => {
+    const request = new Request("https://worker.test/oauth/start", {
+      headers: { Referer: ORIGIN + "/?oauth-test=1" },
+      redirect: "manual"
+    });
+    const response = await exports.default.fetch(request, env);
+    expect(response.status).toBe(302);
+    const location = new URL(response.headers.get("location"));
+    expect(location.origin).toBe("https://accounts.spotify.com");
+    expect(location.pathname).toBe("/authorize");
+    expect(location.searchParams.get("response_type")).toBe("code");
+    expect(location.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(location.searchParams.get("state")).toBeTruthy();
+    expect(location.searchParams.get("code_challenge")).toBeTruthy();
+    const cookie = response.headers.get("set-cookie") || "";
+    expect(cookie).toContain("__Host-st_oauth=");
+    expect(cookie).toContain("HttpOnly");
+    expect(cookie).toContain("Secure");
+    expect(cookie).toContain("SameSite=Lax");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const transaction = await env.DB.prepare(
+      "SELECT browser_binding_hash, state_hash FROM oauth_transactions ORDER BY created_at DESC LIMIT 1"
+    ).first();
+    expect(transaction?.browser_binding_hash).toBeTruthy();
+    expect(transaction?.state_hash).toBeTruthy();
+  });
+
+  it("rejects OAuth top-level navigation when the Referer origin is not allowlisted", async () => {
+    const response = await exports.default.fetch(new Request("https://worker.test/oauth/start", {
+      headers: { Referer: "https://untrusted.example.test/" },
+      redirect: "manual"
+    }), env);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: "Origin is not allowed" });
+  });
 });

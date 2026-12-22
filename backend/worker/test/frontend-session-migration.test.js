@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
 import { describe, expect, it } from "vitest";
-const html=readFileSync("../../Spotify_StreamTracker_R14.97.09_Frontend_Session_Migration_candidate.html","utf8");
+const html=readFileSync("../../index.html","utf8");
 const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
 const appScript=scripts.at(-1);
-describe("R14.97.09 frontend session migration",()=>{
+describe("R14.97.11 Phase 1 frontend session migration",()=>{
  it("parses the complete application script",()=>{expect(appScript).toBeTruthy();expect(()=>new Script(appScript)).not.toThrow()});
  it("wires Connect Spotify to a top-level backend OAuth navigation",()=>{
   expect(html).toContain("$('connectBtn').onclick=connect");

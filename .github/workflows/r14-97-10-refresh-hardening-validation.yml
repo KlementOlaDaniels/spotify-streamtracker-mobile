@@ -1,0 +1,136 @@
+name: R14.97.11 Phase 1 OAuth validation
+
+on:
+  push:
+    branches:
+      - streamtracker-r14-97-10-refresh-hardening
+      - streamtracker-r14-97-11-oauth-first-party-cookie
+  pull_request:
+    branches:
+      - streamtracker-r14-97-09-frontend-session-migration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-and-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check weekly-cycle acceptance contract
+        run: node tests/weekly-cycle-acceptance-contract.test.js
+      - name: Check Worker JavaScript syntax
+        run: node --check backend/worker/src/index.js
+      - name: Install Worker test dependencies
+        working-directory: backend/worker
+        run: npm install --no-audit --no-fund --package-lock=false --legacy-peer-deps
+      - name: Check frontend session migration without Worker runtime
+        working-directory: backend/worker
+        run: npx vitest run --config vitest.frontend.config.mjs --reporter=verbose
+      - name: Re-run frontend and IndexedDB behavioural regression suite
+        working-directory: backend/worker
+        run: npx vitest run --config vitest.frontend.config.mjs --reporter=verbose
+      - name: Check OAuth callback integration tests
+        working-directory: backend/worker
+        run: timeout 3m npx vitest run --reporter=verbose test/oauth-callback.integration.test.js
+      - name: Check Spotify proxy integration tests
+        working-directory: backend/worker
+        run: timeout 3m npx vitest run --reporter=verbose test/spotify-proxy.integration.test.js
+      - name: Check OAuth transaction cleanup integration tests
+        working-directory: backend/worker
+        run: timeout 3m npx vitest run --reporter=verbose test/oauth-transaction-cleanup.integration.test.js
+      - name: Check operational logging integration tests
+        working-directory: backend/worker
+        run: timeout 3m npx vitest run --reporter=verbose test/operational-logging.integration.test.js
+      - name: Check identity and session integration tests
+        working-directory: backend/worker
+        run: timeout 3m npx vitest run --reporter=verbose test/identity-session.integration.test.js
+      - name: Check Worker security contract
+        run: node --test backend/worker/test/security-contract.test.js
+      - name: Read-only production API health and CORS verification
+        run: |
+          node --input-type=module <<'NODE'
+          const base = 'https://api.klementoladaniels.com';
+          const origin = 'https://klementoladaniels.com';
+          const health = await fetch(base + '/health');
+          if (!health.ok) throw new Error('Production API health returned ' + health.status);
+          const payload = await health.json();
+          if (payload.ok !== true || payload.service !== 'streamtracker-phase1-api' || payload.phase !== '1') {
+            throw new Error('Unexpected production health payload: ' + JSON.stringify(payload));
+          }
+          const preflight = await fetch(base + '/auth/me', {
+            method: 'OPTIONS',
+            headers: {
+              Origin: origin,
+              'Access-Control-Request-Method': 'GET',
+              'Access-Control-Request-Headers': 'content-type'
+            }
+          });
+          if (preflight.status !== 204 ||
+              preflight.headers.get('access-control-allow-origin') !== origin ||
+              preflight.headers.get('access-control-allow-credentials') !== 'true') {
+            throw new Error('Production credentialed CORS preflight failed: ' + preflight.status);
+          }
+          const me = await fetch(base + '/auth/me', { headers: { Origin: origin } });
+          if (me.status !== 401 || me.headers.get('access-control-allow-origin') !== origin) {
+            throw new Error('Unauthenticated /auth/me boundary unexpected: ' + me.status);
+          }
+          const denied = await fetch(base + '/oauth/start', {
+            redirect: 'manual',
+            headers: { Origin: 'https://untrusted.example' }
+          });
+          if (denied.status !== 403) throw new Error('Untrusted origin was not rejected: ' + denied.status);
+          const opaque = await fetch(base + '/oauth/start', {
+            redirect: 'manual',
+            headers: { Origin: 'null', Referer: origin + '/' }
+          });
+          if (opaque.status === 403) {
+            console.log('CONFIRMED: current production Worker still rejects Origin:null despite the allowlisted Referer; R14.97.11 contains the isolated correction.');
+          } else if (opaque.status === 302) {
+            console.log('Production Worker already accepts the allowlisted Referer fallback.');
+          } else {
+            throw new Error('Unexpected opaque-Origin diagnostic status: ' + opaque.status);
+          }
+          console.log('Production API HTTPS health, exact-origin credentialed CORS, unauthenticated boundary, and untrusted-origin rejection passed.');
+          NODE
+      - name: Check isolated R14.97.11 Worker Version URL availability
+        run: |
+          node --input-type=module <<'NODE'
+          const hosts = [
+            'phase1-oauth-candidate-streamtracker-phase1-api.streamtracker-phase1.workers.dev',
+            'dba87afe-streamtracker-phase1-api.streamtracker-phase1.workers.dev'
+          ];
+          let available = false;
+          for (const host of hosts) {
+            try {
+              const response = await fetch('https://' + host + '/health');
+              console.log(host + ' returned HTTP ' + response.status);
+              if (response.ok) {
+                const payload = await response.json();
+                if (payload.ok !== true || payload.service !== 'streamtracker-phase1-api' || payload.phase !== '1') {
+                  throw new Error('Unexpected Worker health payload: ' + JSON.stringify(payload));
+                }
+                available = true;
+                break;
+              }
+              if (response.status !== 404) throw new Error('Unexpected Version URL response: ' + response.status);
+            } catch (error) {
+              if (error?.cause?.code === 'ENOTFOUND' || error?.cause?.code === 'EAI_AGAIN') {
+                console.log(host + ' is not published in DNS.');
+                continue;
+              }
+              if (String(error?.message || error).includes('404')) continue;
+              throw error;
+            }
+          }
+          if (!available) {
+            console.log('SKIPPED: Cloudflare Version URLs are not exposed for this Worker. No production deployment or route setting was changed.');
+          } else {
+            console.log('Isolated Worker Version URL health check passed.');
+          }
+          NODE

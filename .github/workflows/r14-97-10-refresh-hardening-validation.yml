@@ -1,0 +1,53 @@
+name: R14.97.10 frontend session migration validation
+
+on:
+  push:
+    branches:
+      - streamtracker-r14-97-10-refresh-hardening
+  pull_request:
+    branches:
+      - streamtracker-r14-97-09-frontend-session-migration
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-and-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check weekly-cycle acceptance contract
+        run: node tests/weekly-cycle-acceptance-contract.test.js
+      - name: Check Worker JavaScript syntax
+        run: node --check backend/worker/src/index.js
+      - name: Install Worker test dependencies
+        working-directory: backend/worker
+        run: npm install --no-audit --no-fund --package-lock=false --legacy-peer-deps
+      - name: Check frontend session migration without Worker runtime
+        working-directory: backend/worker
+        run: npx vitest run --config vitest.frontend.config.mjs --reporter=verbose
+      - name: Re-run frontend and IndexedDB behavioural regression suite
+        working-directory: backend/worker
+        run: npx vitest run --config vitest.frontend.config.mjs --reporter=verbose
+      - name: Check OAuth callback integration tests
+        working-directory: backend/worker
+        run: timeout 3m npx vitest run --reporter=verbose test/oauth-callback.integration.test.js
+      - name: Check Spotify proxy integration tests
+        working-directory: backend/worker
+        run: timeout 3m npx vitest run --reporter=verbose test/spotify-proxy.integration.test.js
+      - name: Check OAuth transaction cleanup integration tests
+        working-directory: backend/worker
+        run: timeout 3m npx vitest run --reporter=verbose test/oauth-transaction-cleanup.integration.test.js
+      - name: Check operational logging integration tests
+        working-directory: backend/worker
+        run: timeout 3m npx vitest run --reporter=verbose test/operational-logging.integration.test.js
+      - name: Check identity and session integration tests
+        working-directory: backend/worker
+        run: timeout 3m npx vitest run --reporter=verbose test/identity-session.integration.test.js
+      - name: Check Worker security contract
+        run: node --test backend/worker/test/security-contract.test.js

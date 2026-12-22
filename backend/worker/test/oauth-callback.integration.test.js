@@ -516,6 +516,20 @@ describe("Spotify OAuth callback integration", () => {
     expect(transaction?.state_hash).toBeTruthy();
   });
 
+  it("falls back to the allowlisted Referer when Origin is the opaque string null", async () => {
+    const request = new Request("https://worker.test/oauth/start", {
+      headers: {
+        Origin: "null",
+        Referer: ORIGIN + "/?oauth-test=opaque-origin"
+      },
+      redirect: "manual"
+    });
+    const response = await exports.default.fetch(request, env);
+    expect(response.status).toBe(302);
+    expect(new URL(response.headers.get("location")).origin).toBe("https://accounts.spotify.com");
+    expect(response.headers.get("set-cookie")).toContain("__Host-st_oauth=");
+  });
+
   it("rejects OAuth top-level navigation when the Referer origin is not allowlisted", async () => {
     const response = await exports.default.fetch(new Request("https://worker.test/oauth/start", {
       headers: { Referer: "https://untrusted.example.test/" },

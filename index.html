@@ -1193,25 +1193,29 @@ function requestPlaylistPermissions(){
  connect(PLAYLIST_SCOPES);return false;
 }
 async function checkPlaylistAdminPermission(){
- rotationUiStatus='Checking account permissions…';
- render();
+ const status=$('rotationManagerStatus'),button=$('rotationPermissionBtn');
+ if(!status||!button)return;
+ const originalLabel=button.textContent;
+ button.disabled=true;button.textContent='Checking…';
+ status.textContent='Checking account permissions…';
  try{
   const response=await fetch(API_ORIGIN+'/admin/status',{method:'GET',credentials:'include',cache:'no-store',headers:{'Accept':'application/json'}});
   let data={};
   try{data=await response.json()}catch(_){}
   if(response.status===200&&data.authorized===true&&data.role==='main_admin'){
-   rotationUiStatus='Authorized — Main Admin. Protected playlist management permission is confirmed.';
+   status.textContent='Authorized — Main Admin. Protected playlist management permission is confirmed.';
   }else if(response.status===403){
-   rotationUiStatus='Restricted — Main Admin permission required. Your Spotify account remains connected.';
+   status.textContent='Restricted — Main Admin permission required. Your Spotify account remains connected.';
   }else if(response.status===401){
-   rotationUiStatus='Not authenticated — reconnect Spotify to refresh your secure session.';
+   status.textContent='Not authenticated — reconnect Spotify to refresh your secure session.';
   }else{
-   rotationUiStatus='Permission check could not be confirmed (HTTP '+response.status+'). Please try again later.';
+   status.textContent='Permission check could not be confirmed (HTTP '+response.status+'). Please try again later.';
   }
  }catch(_){
-  rotationUiStatus='Permission check could not reach the server. Check your connection and try again.';
+  status.textContent='Permission check could not reach the server. Check your connection and try again.';
+ }finally{
+  button.disabled=false;button.textContent=originalLabel;
  }
- render();
 }
 async function playlistApiMutation(path,method,body){
  if(!state.token)throw Error('Spotify connection is required for playlist changes.');

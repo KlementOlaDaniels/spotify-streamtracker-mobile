@@ -90,9 +90,13 @@ describe("operational event redaction", () => {
   it("captures the OAuth start failure stage without logging request secrets", async () => {
     const lines = [];
     vi.spyOn(console, "log").mockImplementation(value => lines.push(String(value)));
-    const failingEnv = Object.create(env);
-    Object.defineProperty(failingEnv, "DB", {
-      value: { prepare() { throw new Error("synthetic D1 insert failure"); } }
+    const failingEnv = new Proxy(env, {
+      get(target, property, receiver) {
+        if (property === "DB") {
+          return { prepare() { throw new Error("synthetic D1 insert failure"); } };
+        }
+        return Reflect.get(target, property, receiver);
+      }
     });
 
     const response = await exports.default.fetch(new Request(

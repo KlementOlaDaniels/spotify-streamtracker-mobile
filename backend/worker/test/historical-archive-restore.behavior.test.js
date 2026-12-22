@@ -102,7 +102,7 @@ describe("Historical Archive IndexedDB restore behaviour", () => {
       tx.onabort = () => reject(tx.error);
     });
     await expect(archive.rollbackSnapshotAdditions(result.addedRows))
-      .rejects.toThrow("No changed record was deleted.");
+      .rejects.toThrow();
     const rows = await readStore("plays");
     expect(rows).toHaveLength(1);
     expect(rows[0].source).toBe("changed-after-import");

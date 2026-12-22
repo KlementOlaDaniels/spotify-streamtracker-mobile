@@ -43,6 +43,17 @@ describe("R14.97.09 frontend session migration",()=>{
   expect(parse).toBeGreaterThan(unavailable);
   expect(successCleanup).toBeGreaterThan(parse);
  });
+
+ it("keeps the authenticated application visible when Spotify data loading fails",()=>{
+  const start=appScript.indexOf("function loadAll(options={})");
+  const end=appScript.indexOf("function exportRetrievalIntegrity()",start);
+  const body=appScript.slice(start,end);
+  const catchBlock=body.slice(body.indexOf("}catch(e){"),body.indexOf("}finally{"));
+  expect(catchBlock).toContain("if(state.token)");
+  expect(catchBlock).toContain("updateConnection();");
+  expect(catchBlock).toContain("render();");
+  expect(catchBlock).toContain("Please connect your Spotify account.");
+ });
  it("retains local archive and tracking stores during normal session checks",()=>{
   expect(html).toContain("sst_recent_archive");
   expect(html).toContain("sst_tracker_sessions");

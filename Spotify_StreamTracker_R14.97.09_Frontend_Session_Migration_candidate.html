@@ -4242,7 +4242,16 @@ async function loadAll(options={}){
   if(state.retrievalIntegrityReport){$('retrievalIntegrityResult').innerHTML='<strong class="diagnostic-ok">Response validation and storage transaction passed</strong><p><small>All requested responses passed structural checks. Recent archive, sync timestamp and snapshot history were committed and read back before the dashboard was updated.</small></p>';$('exportRetrievalIntegrityBtn').disabled=false;}
  }catch(e){
   notice(e.message||'Unable to refresh Spotify data.');
-  if(!state.token){$('connectionPill').textContent='Not connected'}
+  if(state.token){
+   // Authentication may succeed while Spotify data retrieval is temporarily unavailable.
+   // Keep the signed-in shell visible and let the user retry without another OAuth round-trip.
+   updateConnection();
+   render();
+  }else{
+   $('connectionPill').textContent='Not connected';
+   updateConnection();
+   render();
+  }
  }finally{
   button.textContent=original;
   button.disabled=!state.token;

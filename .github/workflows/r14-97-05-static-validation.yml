@@ -1,0 +1,202 @@
+name: R14.97.05 isolated static validation
+
+on:
+  push:
+    branches:
+      - streamtracker-r14-97-05-oauth-test
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out isolated test branch
+        uses: actions/checkout@v4
+        with:
+          ref: streamtracker-r14-97-05-oauth-test
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Extract and syntax-check inline JavaScript
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.inside = False
+                  self.current = []
+                  self.items = []
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() == "script":
+                      self.inside = True
+                      self.current = []
+              def handle_data(self, data):
+                  if self.inside:
+                      self.current.append(data)
+              def handle_endtag(self, tag):
+                  if tag.lower() == "script" and self.inside:
+                      self.items.append("".join(self.current))
+                      self.inside = False
+          source = Path("Spotify_StreamTracker_R14.97.05_Fixed_Public_OAuth_Callback_candidate_corrected (2).html")
+          parser = Scripts()
+          parser.feed(source.read_text(encoding="utf-8"))
+          if len(parser.items) != 1 or not parser.items[0].strip():
+              raise SystemExit(f"Expected one non-empty inline script; found {len(parser.items)}")
+          Path("/tmp/r14-97-05-inline.js").write_text(parser.items[0], encoding="utf-8")
+          print(f"Extracted {len(parser.items[0])} JavaScript characters")
+          PY
+          node --check /tmp/r14-97-05-inline.js
+
+      - name: Simulate production and local callback routing
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const vm = require('vm');
+          const source = fs.readFileSync('Spotify_StreamTracker_R14.97.05_Fixed_Public_OAuth_Callback_candidate_corrected (2).html', 'utf8');
+          const start = source.indexOf('const PUBLIC_APP_ORIGIN=');
+          const end = source.indexOf('if(INITIAL_RESTORE_BLOCK.blocked)', start);
+          if (start < 0 || end < 0) throw new Error('OAuth callback routing block not found');
+          const block = source.slice(start, end);
+          const cases = [
+            {name:'production root', location:{hostname:'klementoladaniels.github.io',pathname:'/spotify-streamtracker-mobile/',origin:'https://klementoladaniels.github.io'}, expected:'https://klementoladaniels.github.io/spotify-streamtracker-mobile/'},
+            {name:'production nested path', location:{hostname:'klementoladaniels.github.io',pathname:'/spotify-streamtracker-mobile/nested/',origin:'https://klementoladaniels.github.io'}, expected:'https://klementoladaniels.github.io/spotify-streamtracker-mobile/'},
+            {name:'localhost development', location:{hostname:'localhost',pathname:'/spotify-streamtracker-mobile/',origin:'http://localhost:8080'}, expected:'http://localhost:8080/spotify-streamtracker-mobile/'},
+            {name:'unrelated HTTPS host', location:{hostname:'example.com',pathname:'/app/',origin:'https://example.com'}, expected:'https://example.com/app/'},
+            {name:'production host with lookalike path', location:{hostname:'klementoladaniels.github.io',pathname:'/spotify-streamtracker-mobile-evil/',origin:'https://klementoladaniels.github.io'}, expected:'https://klementoladaniels.github.io/spotify-streamtracker-mobile-evil/'}
+          ];
+          for (const test of cases) {
+            const context = {location:test.location};
+            const actual = vm.runInNewContext(block + String.fromCharCode(10) + 'redirectUri;', context);
+            if (actual !== test.expected) {
+              throw new Error(test.name + ': expected ' + test.expected + ', received ' + actual);
+            }
+            console.log('PASS - ' + test.name + ' -> ' + actual);
+          }
+          NODE
+
+      - name: Verify OAuth callback invariants
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          s = Path("Spotify_StreamTracker_R14.97.05_Fixed_Public_OAuth_Callback_candidate_corrected (2).html").read_text(encoding="utf-8")
+          checks = {
+              "registered public callback origin": "https://klementoladaniels.github.io" in s,
+              "registered application path": "const PUBLIC_APP_PATH='/spotify-streamtracker-mobile/'" in s,
+              "shared redirect URI in authorization": "redirect_uri:redirectUri" in s,
+              "shared redirect URI in token exchange": "redirect_uri:redirectUri,code_verifier:verifier" in s,
+              "redirect URI shown in settings from shared value": "$('redirectUri').textContent=redirectUri" in s,
+              "copy action uses shared redirect value": "writeText(redirectUri)" in s,
+              "local readiness diagnostic reads the shared Client ID": "const diagnosticClientId=getSpotifyClientId();" in s,
+              "refresh flow uses Spotify refresh-token grant": "grant_type:'refresh_token'" in s and "refresh_token:refresh" in s,
+              "refresh flow serializes concurrent refreshes": "if(refreshPromise)return refreshPromise" in s,
+              "refresh flow stores rotated refresh token when returned": "if(d.refresh_token)localStorage.setItem('sst_refresh_token',d.refresh_token)" in s,
+              "invalid refresh grant clears saved credentials": "if(d.error==='invalid_grant')" in s and "sst_refresh_token" in s and "state.token=null" in s,
+              "refresh flow validates token expiry": "Number(d.expires_in)<=0" in s,
+              "saved access token refreshes at the 60-second expiry buffer": "Date.now()>exp-60000" in s and "await refreshToken()" in s,
+              "malformed saved expiry clears stale access credentials": "if(rawExp&&!Number.isFinite(exp))" in s and "sst_access_token" in s,
+              "missing refresh token returns a reconnect-safe false result": "if(!refresh)return false" in s,
+              "failed refresh clears the in-memory token": "if(!(await refreshToken())){state.token=null" in s,
+
+              "local readiness diagnostic no longer requires optional manual ID": "localStorage.getItem('sst_client_id')" not in s[s.index("async function runLocalReleaseChecks"):],
+              "PKCE S256": "code_challenge_method:'S256'" in s,
+              "cryptographically derived PKCE challenge": "b64url(await sha256(verifier))" in s,
+              "random verifier and CSRF state": "verifier=randomString(48)" in s and "csrf=randomString(16)" in s,
+              "temporary PKCE values stored in session storage": "sessionStorage.setItem('sst_verifier',verifier)" in s and "sessionStorage.setItem('sst_state',csrf)" in s,
+              "callback validates returned state": "returnedState!==sessionStorage.getItem('sst_state')" in s,
+              "callback enforces 10-minute expiry": "Date.now()-authStarted>600000" in s,
+              "session is activated only after token metadata persistence": s.index("localStorage.setItem('sst_token_type'") < s.index("state.token=data.access_token;", s.index("async function handleCallback")),
+              "token storage failure clears partial credentials": "catch(storageError)" in s and "Spotify sign-in succeeded, but this browser could not save the session." in s,
+              "callback clears temporary PKCE values": "sessionStorage.removeItem('sst_verifier')" in s and "sessionStorage.removeItem('sst_state')" in s,
+              "no embedded client secret": "client_secret" not in s.lower(),
+          "no dynamic eval execution": "eval(" not in s and "new Function(" not in s,
+          "no externally loaded script tags": not __import__("re").search(r"<script\\b[^>]*\\bsrc\\s*=", s, __import__("re").I),
+          "no duplicate static HTML IDs": len(__import__("re").findall(r'\\bid\\s*=\\s*["\\x27]([^"\\x27]+)', s, __import__("re").I)) == len(set(__import__("re").findall(r'\\bid\\s*=\\s*["\\x27]([^"\\x27]+)', s, __import__("re").I))),
+          }
+          for name, ok in checks.items():
+              print(("PASS" if ok else "FAIL") + " - " + name)
+          if not all(checks.values()):
+              raise SystemExit(1)
+          PY
+
+      - name: Verify weekly Submission and Top Up acceptance sequence
+        shell: bash
+        run: |
+          node tests/weekly-cycle-acceptance-contract.test.js
+
+      - name: Verify playlist rotation safety invariants
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const vm = require('vm');
+          const source = fs.readFileSync('Spotify_StreamTracker_R14.97.05_Fixed_Public_OAuth_Callback_candidate_corrected (2).html', 'utf8');
+          const start = source.indexOf('const PLAYLIST_ROTATION_KEY=');
+          const end = source.indexOf('function readPlaylistRotationStore()', start);
+          if (start < 0 || end < 0) throw new Error('Playlist rotation pure logic block not found');
+          const pure = source.slice(start, end);
+          const tests = `
+            const now = Date.UTC(2026, 11, 21);
+            const base = {
+              playlistId:'playlist-test', periodKey:'seven_days', capacity:20,
+              enabled:true, removalAutomationConfirmed:true, cycleStartedAt:now-8*86400000,
+              lastAdditionAt:now-8*86400000, pendingAdditions:[]
+            };
+            const entry = (origin, extra={}) => ({
+              uri:'spotify:track:unique'+origin, addedAt:now-8*86400000,
+              placementOrigin:origin, placementPeriodKey:'seven_days',
+              placementExpiresAt:now-86400000, protected:false, eligible:true,
+              status:'active', ...extra
+            });
+            const plan = entries => planPlaylistRotation({playlists:[{...base,entries}]}, now);
+            const mustRetain = [
+              ['manual provenance', entry('manual')],
+              ['existing provenance', entry('existing')],
+              ['unknown provenance', entry('unknown')],
+              ['protected automatic placement', entry('automatic',{protected:true})],
+              ['ineligible automatic placement', entry('automatic',{eligible:false})],
+              ['unsupported placement period', entry('automatic',{placementPeriodKey:'unsupported'})],
+              ['missing placement period', entry('automatic',{placementPeriodKey:null})],
+              ['Top Up already available', entry('automatic',{topUpAvailable:true})]
+            ];
+            for (const [label, item] of mustRetain) {
+              if (plan([item]).removals.length !== 0) throw new Error('Unsafe removal: '+label);
+              console.log('PASS - retained '+label);
+            }
+            const duplicate = entry('automatic');
+            if (plan([duplicate,{...duplicate}]).removals.length !== 0) throw new Error('Duplicate URI was scheduled for removal');
+            console.log('PASS - duplicate URI is retained');
+            const expired = entry('automatic');
+            if (plan([expired]).removals.length !== 1) throw new Error('Unique expired automatic placement was not scheduled');
+            console.log('PASS - unique expired automatic placement is scheduled');
+            const notExpired = entry('automatic',{placementExpiresAt:now+86400000});
+            if (plan([notExpired]).removals.length !== 0) throw new Error('Unexpired automatic placement was scheduled');
+            console.log('PASS - unexpired automatic placement is retained');
+            const unconfirmed = planPlaylistRotation({playlists:[{...base,removalAutomationConfirmed:false,entries:[expired]}]},now);
+            if (unconfirmed.removals.length !== 0) throw new Error('Removal without explicit confirmation was scheduled');
+            console.log('PASS - removal requires explicit confirmation');
+          `;
+          vm.runInNewContext(pure + tests);
+          NODE
+
+      - name: Verify backend OAuth and session security contracts
+        shell: bash
+        run: |
+          node --check backend/worker/src/index.js
+          node --test backend/worker/test/security-contract.test.js
+
+      - name: Install isolated Worker test dependencies
+        working-directory: backend/worker
+        run: npm install --no-audit --no-fund --package-lock=false --legacy-peer-deps
+
+      - name: Run Worker and local D1 integration tests
+        working-directory: backend/worker
+        run: npm test

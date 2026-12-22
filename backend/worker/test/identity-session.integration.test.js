@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { env, exports } from "cloudflare:workers";
 
 const ORIGIN = "https://tracker.example.test";
-const ADMIN_SPOTIFY_ID = "31kpgwgqg83rifo0fa3mj4yj";
+const ADMIN_SPOTIFY_ID = "31kpgwgqgk83rifo0fa3mj4yj";
 
 async function hash(value) {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));

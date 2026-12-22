@@ -1192,6 +1192,27 @@ function requestPlaylistPermissions(){
  notice('Spotify will reopen to request playlist read and management permissions. Approve them to enable playlist rotation.');
  connect(PLAYLIST_SCOPES);return false;
 }
+async function checkPlaylistAdminPermission(){
+ rotationUiStatus='Checking account permissions…';
+ render();
+ try{
+  const response=await fetch(API_ORIGIN+'/admin/status',{method:'GET',credentials:'include',cache:'no-store',headers:{'Accept':'application/json'}});
+  let data={};
+  try{data=await response.json()}catch(_){}
+  if(response.status===200&&data.authorized===true&&data.role==='main_admin'){
+   rotationUiStatus='Authorized — Main Admin. Protected playlist management permission is confirmed.';
+  }else if(response.status===403){
+   rotationUiStatus='Restricted — Main Admin permission required. Your Spotify account remains connected.';
+  }else if(response.status===401){
+   rotationUiStatus='Not authenticated — reconnect Spotify to refresh your secure session.';
+  }else{
+   rotationUiStatus='Permission check could not be confirmed (HTTP '+response.status+'). Please try again later.';
+  }
+ }catch(_){
+  rotationUiStatus='Permission check could not reach the server. Check your connection and try again.';
+ }
+ render();
+}
 async function playlistApiMutation(path,method,body){
  if(!state.token)throw Error('Spotify connection is required for playlist changes.');
  const send=()=>fetch(API+path,{method,credentials:'include',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -5767,7 +5788,7 @@ $('results').addEventListener('click',e=>{
  const curatorFollowSave=e.target.closest('#curatorFollowSave');if(curatorFollowSave){saveCuratorFollowRecord();return}
  const curatorPointsSave=e.target.closest('#curatorPointsSave');if(curatorPointsSave){saveCuratorPointsEntry();return}
  const register=e.target.closest('#rotationRegisterBtn');if(register){registerPlaylistFromRotationForm();return}
- const permission=e.target.closest('#rotationPermissionBtn');if(permission){requestPlaylistPermissions();return}
+ const permission=e.target.closest('#rotationPermissionBtn');if(permission){checkPlaylistAdminPermission();return}
  const syncButton=e.target.closest('[data-rotation-sync]');if(syncButton){refreshRegisteredRotationPlaylist(syncButton.dataset.rotationSync,syncButton);return}
  const runAutomation=e.target.closest('#rotationRunAutomationBtn');if(runAutomation){runPlaylistAutomationNow();return}
  const enableRemoval=e.target.closest('[data-enable-removal]');if(enableRemoval){confirmPlaylistRemovalAutomation(enableRemoval.dataset.enableRemoval);return}

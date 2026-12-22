@@ -106,7 +106,8 @@ jobs:
           node --input-type=module <<'NODE'
           const hosts = [
             'phase1-oauth-candidate-streamtracker-phase1-api.streamtracker-phase1.workers.dev',
-            'dba87afe-streamtracker-phase1-api.streamtracker-phase1.workers.dev'
+            'dba87afe-streamtracker-phase1-api.streamtracker-phase1.workers.dev',
+            '0f49ae1c-streamtracker-phase1-api.streamtracker-phase1.workers.dev'
           ];
           let available = false;
           for (const host of hosts) {

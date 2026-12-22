@@ -52,6 +52,52 @@ jobs:
         run: timeout 3m npx vitest run --reporter=verbose test/identity-session.integration.test.js
       - name: Check Worker security contract
         run: node --test backend/worker/test/security-contract.test.js
+      - name: Read-only production API health and CORS verification
+        run: |
+          node --input-type=module <<'NODE'
+          const base = 'https://api.klementoladaniels.com';
+          const origin = 'https://klementoladaniels.com';
+          const health = await fetch(base + '/health');
+          if (!health.ok) throw new Error('Production API health returned ' + health.status);
+          const payload = await health.json();
+          if (payload.ok !== true || payload.service !== 'streamtracker-phase1-api' || payload.phase !== '1') {
+            throw new Error('Unexpected production health payload: ' + JSON.stringify(payload));
+          }
+          const preflight = await fetch(base + '/auth/me', {
+            method: 'OPTIONS',
+            headers: {
+              Origin: origin,
+              'Access-Control-Request-Method': 'GET',
+              'Access-Control-Request-Headers': 'content-type'
+            }
+          });
+          if (preflight.status !== 204 ||
+              preflight.headers.get('access-control-allow-origin') !== origin ||
+              preflight.headers.get('access-control-allow-credentials') !== 'true') {
+            throw new Error('Production credentialed CORS preflight failed: ' + preflight.status);
+          }
+          const me = await fetch(base + '/auth/me', { headers: { Origin: origin } });
+          if (me.status !== 401 || me.headers.get('access-control-allow-origin') !== origin) {
+            throw new Error('Unauthenticated /auth/me boundary unexpected: ' + me.status);
+          }
+          const denied = await fetch(base + '/oauth/start', {
+            redirect: 'manual',
+            headers: { Origin: 'https://untrusted.example' }
+          });
+          if (denied.status !== 403) throw new Error('Untrusted origin was not rejected: ' + denied.status);
+          const opaque = await fetch(base + '/oauth/start', {
+            redirect: 'manual',
+            headers: { Origin: 'null', Referer: origin + '/' }
+          });
+          if (opaque.status === 403) {
+            console.log('CONFIRMED: current production Worker still rejects Origin:null despite the allowlisted Referer; R14.97.11 contains the isolated correction.');
+          } else if (opaque.status === 302) {
+            console.log('Production Worker already accepts the allowlisted Referer fallback.');
+          } else {
+            throw new Error('Unexpected opaque-Origin diagnostic status: ' + opaque.status);
+          }
+          console.log('Production API HTTPS health, exact-origin credentialed CORS, unauthenticated boundary, and untrusted-origin rejection passed.');
+          NODE
       - name: Check isolated R14.97.11 Worker Version URL availability
         run: |
           node --input-type=module <<'NODE'

@@ -321,7 +321,7 @@ async function callback(request, env) {
   }
 
   const meResponse = await fetch("https://api.spotify.com/v1/me", {
-    headers: { Authorization: \`Bearer \${tokens.access_token}\` }
+    headers: { Authorization: `Bearer ${tokens.access_token}` }
   });
   const profileResponseText = await meResponse.text();
   let me;

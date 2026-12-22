@@ -89,6 +89,8 @@ describe("R14.97.09 frontend session migration",()=>{
   const end=appScript.indexOf("let cursorStatus;",start);
   const body=appScript.slice(start,end);
   expect(body).toContain("Recovery is blocked");
+  expect(body).toContain("rollback could not be fully verified");
+  expect(body).toContain("live tracking has been blocked");
   expect(body).toContain("blockTrackingAfterRestoreFailure(failureText)");
   expect(body).toContain("clearTrackingRestoreBlockAfterVerifiedRecovery()");
  });

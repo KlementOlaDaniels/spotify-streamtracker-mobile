@@ -1061,8 +1061,14 @@ header{margin:0 0 7px!important;padding:2px 0!important}
    for(const name of names){const store=tx.objectStore(name);for(const row of snapshot.stores[name]){const key=primaryKey(name,row),req=store.get(key);req.onsuccess=()=>{checks++;if(req.result){stats.existing++;if(stableArchiveJson(req.result)!==stableArchiveJson(row))stats.conflicts++;}else missing.push({name,row});commitIfReady();};req.onerror=()=>abortWith(req.error||new Error('Historical Archive restore lookup failed.'));}}
    tx.oncomplete=()=>resolve();tx.onerror=()=>reject(failed||tx.error||new Error('Historical Archive restore transaction failed.'));tx.onabort=()=>reject(failed||tx.error||new Error('Historical Archive restore transaction aborted.'));
   });
-  for(const name of names){const actual=await readAllStore(name),map=new Map(actual.map(row=>[primaryKey(name,row),row]));for(const row of snapshot.stores[name]){const got=map.get(primaryKey(name,row));if(!got)throw new Error('Historical Archive restore read-back is missing a record in '+name+'.');if(stableArchiveJson(got)===stableArchiveJson(row))stats.verified++;}}
-  if(stats.verified!==names.reduce((sum,name)=>sum+snapshot.stores[name].length,0))throw new Error('Historical Archive restore read-back found one or more content mismatches. Preserve the backup and investigate before continuing.');return stats;}
+  try{
+   for(const name of names){const actual=await readAllStore(name),map=new Map(actual.map(row=>[primaryKey(name,row),row]));for(const row of snapshot.stores[name]){const got=map.get(primaryKey(name,row));if(!got)throw new Error('Historical Archive restore read-back is missing a record in '+name+'.');if(stableArchiveJson(got)===stableArchiveJson(row))stats.verified++;}}
+   if(stats.verified!==names.reduce((sum,name)=>sum+snapshot.stores[name].length,0))throw new Error('Historical Archive restore read-back found one or more content mismatches. Preserve the backup and investigate before continuing.');
+  }catch(readBackError){
+   if(stats.addedRows.length){try{await rollbackSnapshotAdditions(stats.addedRows);}catch(compensationError){throw new Error('Historical Archive restore read-back failed and its newly added records could not be safely compensated. Recovery is blocked. Original error: '+String(readBackError&&readBackError.message||readBackError)+' Compensation error: '+String(compensationError&&compensationError.message||compensationError));}}
+   throw readBackError;
+  }
+  return stats;}
  async function rollbackSnapshotAdditions(addedRows){
   if(!Array.isArray(addedRows)||!addedRows.length)return {removed:0,verified:true};
   const db=await open(),names=[...new Set(addedRows.map(item=>item&&item.store))];

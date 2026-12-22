@@ -135,7 +135,17 @@ async function audit(env, actor, action, target, outcome, details = {}) {
     ).run();
 }
 async function beginOAuth(request, env) {
-  if (!allowedOrigin(request, env)) return json({ error: "Origin is not allowed" }, 403);
+  // OAuth starts as a top-level navigation so the browser stores the
+  // HttpOnly binding cookie in a first-party context. GET navigations do
+  // not reliably include Origin, so validate the initiating page's Referer.
+  let initiatingOrigin = request.headers.get("Origin");
+  if (!initiatingOrigin) {
+    try { initiatingOrigin = new URL(request.headers.get("Referer") || "").origin; }
+    catch (_) { initiatingOrigin = ""; }
+  }
+  const allowedOAuthOrigin = !!initiatingOrigin && (env.ALLOWED_ORIGINS || "")
+    .split(",").map(value => value.trim()).filter(Boolean).includes(initiatingOrigin);
+  if (!allowedOAuthOrigin) return json({ error: "Origin is not allowed" }, 403);
   if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_REDIRECT_URI || !env.ALLOWED_ORIGINS) {
     return json({ error: "OAuth configuration is incomplete" }, 503);
   }
@@ -191,11 +201,16 @@ async function beginOAuth(request, env) {
     ])].join(" ")
   }).toString();
 
-  return json(
-    { authorizationUrl: authorizationUrl.toString() },
-    200,
-    { ...cors(request, env), "set-cookie": oauthBindingCookie(browserBinding) }
-  );
+  // Redirect in the same top-level navigation. This makes the binding
+  // cookie first-party before Spotify redirects back to this API origin.
+  return new Response(null, {
+    status: 302,
+    headers: {
+      "location": authorizationUrl.toString(),
+      "cache-control": "no-store",
+      "set-cookie": oauthBindingCookie(browserBinding)
+    }
+  });
 }
 function callbackError(message, status = 400) {
   return json({ error: message }, status, { "set-cookie": clearOAuthBindingCookie() });

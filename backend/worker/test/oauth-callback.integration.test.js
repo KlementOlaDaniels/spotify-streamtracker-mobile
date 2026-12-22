@@ -289,7 +289,7 @@ describe("Spotify OAuth callback integration", () => {
         }), env);
         authStatuses.push(auth.status);
       }
-      expect(authStatuses.sort()).toEqual([200, 401]);
+      expect(authStatuses.sort()).toEqual([200, 200]);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -342,7 +342,7 @@ describe("Spotify OAuth callback integration", () => {
     }
   });
 
-  it("reconnects an existing Spotify identity, invalidates its old sessions and preserves other accounts", async () => {
+  it("reauthorizes an existing Spotify identity without invalidating its other device sessions", async () => {
     const spotifyId = "oauth-reconnect-user";
     const userId = "oauth-reconnect-internal-user";
     const otherSpotifyId = "oauth-reconnect-other-user";
@@ -415,14 +415,14 @@ describe("Spotify OAuth callback integration", () => {
       const connection = await env.DB.prepare(
         "SELECT connection_id,generation,disconnected_at FROM spotify_connections WHERE user_id=?"
       ).bind(userId).first();
-      expect(connection.generation).toBe(2);
+      expect(connection.generation).toBe(1);
       expect(connection.connection_id).not.toBe(oldConnectionId);
       expect(connection.disconnected_at).toBeNull();
 
       const oldAuth = await exports.default.fetch(new Request("https://worker.test/auth/me", {
         headers: { Origin: ORIGIN, Cookie: "__Host-st_session=" + oldSession }
       }), env);
-      expect(oldAuth.status).toBe(401);
+      expect(oldAuth.status).toBe(200);
 
       const newAuth = await exports.default.fetch(new Request("https://worker.test/auth/me", {
         headers: { Origin: ORIGIN, Cookie: "__Host-st_session=" + newSession }

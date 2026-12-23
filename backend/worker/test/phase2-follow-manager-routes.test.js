@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { spotifyRoute, spotifyQueryAllowed } from "../../phase2-worker/src/index.js";
+import { spotifyRoute, spotifyQueryAllowed, spotifyScopeAllowed } from "../../phase2-worker/src/index.js";
 
 const artistId = "0123456789012345678901";
 
@@ -33,4 +33,12 @@ describe("Phase 2 followed-artist API allowlist", () => {
     expect(spotifyRoute("/search", "PUT")).toBe(false);
     expect(spotifyRoute("/me/following", "POST")).toBe(false);
   });
+  it("requires the matching Phase 2 Spotify scope for each follow operation", () => {
+    expect(spotifyScopeAllowed("/me/following", "GET", "user-follow-read user-follow-modify")).toBe(true);
+    expect(spotifyScopeAllowed("/me/following", "GET", "user-follow-modify")).toBe(false);
+    expect(spotifyScopeAllowed("/me/following", "PUT", "user-follow-modify")).toBe(true);
+    expect(spotifyScopeAllowed("/me/following", "DELETE", "user-follow-read")).toBe(false);
+    expect(spotifyScopeAllowed("/search", "GET", "")).toBe(true);
+  });
+
 });

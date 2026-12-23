@@ -349,7 +349,7 @@ async function callback(request, env) {
     .split(",").map(value => value.trim()).includes(tx.app_origin)
       ? tx.app_origin
       : "";
-  const responseHeaders = new Headers({ Location: origin || "/" });
+  const responseHeaders = new Headers({ Location: origin ? origin + "/#phase2-automation" : "/" });
   responseHeaders.append("Set-Cookie", cookieHeader(sessionToken));
   responseHeaders.append("Set-Cookie", clearOAuthBindingCookie());
   return new Response(null, { status: 302, headers: responseHeaders });

@@ -95,7 +95,13 @@ function cors(request, env) {
   };
 }
 async function principal(request, env) {
-  const raw = readCookie(request, COOKIE);
+  // Accept the same opaque session token via a first-party cookie or an
+  // explicit bearer header. The bearer form is used only for the secure
+  // one-time OAuth handoff from the pages.dev preview, where browsers may
+  // block workers.dev third-party cookies.
+  const authorization = request.headers.get("Authorization") || "";
+  const bearer = /^Bearer ([A-Za-z0-9_-]{40,})$/.exec(authorization);
+  const raw = bearer ? bearer[1] : readCookie(request, COOKIE);
   if (!raw) return null;
   const hash = await sha256(raw);
   const now = Math.floor(Date.now() / 1000);
@@ -352,7 +358,7 @@ async function callback(request, env) {
     .split(",").map(value => value.trim()).includes(tx.app_origin)
       ? tx.app_origin
       : "";
-  const responseHeaders = new Headers({ Location: origin ? origin + "/#phase2-automation" : "/" });
+  const responseHeaders = new Headers({ Location: origin ? origin + "/#phase2-automation&phase2_session=" + encodeURIComponent(sessionToken) : "/" });
   responseHeaders.append("Set-Cookie", cookieHeader(sessionToken));
   responseHeaders.append("Set-Cookie", clearOAuthBindingCookie());
   return new Response(null, { status: 302, headers: responseHeaders });
@@ -441,7 +447,6 @@ async function spotifyProxy(request,env,p,url){
  if(!raw||raw.startsWith("/")||raw.includes("?")||raw.includes("#")||/%2f|%5c|%2e|%00/i.test(raw)||raw.includes("\\")||raw.includes("//"))return json({error:"Invalid Spotify resource path"},400,cors(request,env));
  let decoded;try{decoded=raw.split("/").map(decodeURIComponent).join("/")}catch(_){return json({error:"Invalid Spotify resource path"},400,cors(request,env))}
  if(decoded.split("/").some(x=>!x||x==="."||x==="..")||!spotifyRoute("/"+decoded,request.method))return json({error:"Spotify route or method is not allowed"},404,cors(request,env));
- if(request.headers.has("Authorization"))return json({error:"Caller Authorization headers are not accepted"},400,cors(request,env));
  if(["POST","PUT","DELETE"].includes(request.method)&&!allowedOrigin(request,env))return json({error:"Origin is not allowed"},403);
  let body;
  if(["POST","PUT","DELETE"].includes(request.method)){
@@ -540,7 +545,7 @@ export default {
         headers: {
           ...headers,
           "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
-          "access-control-allow-headers": "content-type",
+          "access-control-allow-headers": "content-type,authorization",
           "access-control-max-age": "86400"
         }
       });

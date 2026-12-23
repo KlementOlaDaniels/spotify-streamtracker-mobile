@@ -171,6 +171,18 @@ body.songs-view #otherStatsAnalytics{display:none!important}
 /* R14.96.15 Main Playlists library foundation */
 .main-playlists{display:grid;gap:12px}.main-playlist-sort-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 2px}.main-playlist-sort-row label{font-size:12px;color:var(--muted);font-weight:700}.main-playlist-sort-row select{max-width:62%;min-width:150px;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);font:inherit;font-size:13px}\n
 .automation-dashboard{margin-top:14px}
+.p2-follow-manager{margin:18px 0;padding:15px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.025)}
+.p2-follow-manager h4{margin:0 0 7px}
+.p2-follow-search{display:flex;gap:8px;align-items:center;margin:12px 0}
+.p2-follow-search input{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text);font:inherit}
+.p2-artist-list{display:grid;gap:8px;margin-top:10px}
+.p2-artist-row{display:flex;align-items:center;gap:10px;padding:9px;border:1px solid var(--line);border-radius:11px;background:var(--panel)}
+.p2-artist-row img{width:42px;height:42px;object-fit:cover;border-radius:8px}
+.p2-artist-row .meta{flex:1;min-width:0}
+.p2-artist-row .meta strong,.p2-artist-row .meta small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p2-artist-row .meta small{color:var(--muted);font-size:12px}
+.p2-artist-row button{flex:0 0 auto}
+.p2-follow-status{min-height:24px;margin-top:10px;color:var(--muted);font-size:13px}
 .automation-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .automation-heading h3{margin:0 0 6px}
 .automation-status{font-size:11px;letter-spacing:.12em;font-weight:800;color:#8ceac1;border:1px solid #287b5d;border-radius:999px;padding:6px 10px}
@@ -5517,7 +5529,7 @@ async function refreshRecentlyPlayedForPlaylists(){
 
 function renderMainPlaylists(){
  const tabbar='<div class="main-playlist-tabs" role="tablist" aria-label="Playlist views"><button type="button" role="tab" data-playlist-tab="recent" aria-selected="'+String(state.playlistTab==='recent')+'">Recently Played Playlists</button><button type="button" role="tab" data-playlist-tab="library" aria-selected="'+String(state.playlistTab==='library')+'">Library Playlists</button><button type="button" role="tab" data-playlist-tab="automation" aria-selected="'+String(state.playlistTab==='automation')+'">Automation</button></div>';
- if(state.playlistTab==='automation')return '<div class="main-playlists">'+tabbar+'<section class="panel automation-dashboard" aria-labelledby="playlistAutomationHeading"><div class="automation-heading"><div><h3 id="playlistAutomationHeading">Playlist Automation</h3><p class="muted">Manage repetitive Spotify library and playlist work from one workspace.</p></div><span class="automation-status">WORKSPACE</span></div><div class="automation-empty"><strong>Phase 2 Spotify connection</strong><p class="muted">This connection is isolated from your Phase 1 StreamTracker session. Spotify will ask you to approve followed-artist read and follow-management permissions.</p><a class="btn primary" id="phase2ConnectBtn" href="https://streamtracker-phase2-api.streamtracker-phase1.workers.dev/oauth/start?origin='+encodeURIComponent(location.origin)+'" target="_self" rel="nofollow">Connect Spotify for Phase 2</a><p class="muted" id="phase2ConnectStatus" role="status" aria-live="polite">No Phase 2 account is connected in this browser yet.</p></div><div class="automation-metrics"><article class="automation-metric"><strong>0</strong><span>Active automations</span></article><article class="automation-metric"><strong>0</strong><span>Scheduled tasks</span></article><article class="automation-metric"><strong>—</strong><span>Last run</span></article></div><h4>Automation tools</h4><div class="automation-tools"><article class="automation-tool"><span class="automation-tool-icon">↗</span><div><strong>Follow Manager</strong><p>Review artists and playlists you follow, then manage follow actions in batches.</p><small>Next module · permission check required</small></div></article><article class="automation-tool"><span class="automation-tool-icon">♫</span><div><strong>Library Manager</strong><p>Manage saved tracks and keep your Spotify library organised.</p><small>Planned · permission check required</small></div></article><article class="automation-tool"><span class="automation-tool-icon">▤</span><div><strong>Playlist Organizer</strong><p>Review playlist contents, identify duplicates and organise track lists.</p><small>Planned · playlist permissions required</small></div></article><article class="automation-tool"><span class="automation-tool-icon">◷</span><div><strong>Task Scheduler</strong><p>Set routines, review run history and pause scheduled work.</p><small>Planned · scheduler safeguards required</small></div></article><article class="automation-tool"><span class="automation-tool-icon">⇩</span><div><strong>Offline Assistant</strong><p>Prepare a checklist for Spotify’s own offline-download controls.</p><small>Planned · Spotify app completes downloads</small></div></article></div><div class="automation-empty"><strong>No automations are running</strong><p class="muted">Your Spotify data has not been changed by this workspace. Automation actions will become available as each module is implemented and tested.</p></div></section></div>';
+ if(state.playlistTab==='automation')return '<div class="main-playlists">'+tabbar+'<section class="panel automation-dashboard" aria-labelledby="playlistAutomationHeading"><div class="automation-heading"><div><h3 id="playlistAutomationHeading">Playlist Automation</h3><p class="muted">Manage repetitive Spotify library and playlist work from one workspace.</p></div><span class="automation-status">WORKSPACE</span></div><div class="automation-empty"><strong>Phase 2 Spotify connection</strong><p class="muted">This connection is isolated from your Phase 1 StreamTracker session. Spotify will ask you to approve followed-artist read and follow-management permissions.</p><a class="btn primary" id="phase2ConnectBtn" href="https://streamtracker-phase2-api.streamtracker-phase1.workers.dev/oauth/start?origin='+encodeURIComponent(location.origin)+'" target="_self" rel="nofollow">Connect Spotify for Phase 2</a><p class="muted" id="phase2ConnectStatus" role="status" aria-live="polite">No Phase 2 account is connected in this browser yet.</p></div><div class="automation-metrics"><article class="automation-metric"><strong>0</strong><span>Active automations</span></article><article class="automation-metric"><strong>0</strong><span>Scheduled tasks</span></article><article class="automation-metric"><strong>—</strong><span>Last run</span></article></div><h4>Automation tools</h4><div class="automation-tools"><article class="automation-tool"><span class="automation-tool-icon">↗</span><div><strong>Follow Manager</strong><p>Review artists and playlists you follow, then manage follow actions in batches.</p><small>Next module · permission check required</small></div></article><article class="automation-tool"><span class="automation-tool-icon">♫</span><div><strong>Library Manager</strong><p>Manage saved tracks and keep your Spotify library organised.</p><small>Planned · permission check required</small></div></article><article class="automation-tool"><span class="automation-tool-icon">▤</span><div><strong>Playlist Organizer</strong><p>Review playlist contents, identify duplicates and organise track lists.</p><small>Planned · playlist permissions required</small></div></article><article class="automation-tool"><span class="automation-tool-icon">◷</span><div><strong>Task Scheduler</strong><p>Set routines, review run history and pause scheduled work.</p><small>Planned · scheduler safeguards required</small></div></article><article class="automation-tool"><span class="automation-tool-icon">⇩</span><div><strong>Offline Assistant</strong><p>Prepare a checklist for Spotify’s own offline-download controls.</p><small>Planned · Spotify app completes downloads</small></div></article></div><section class="p2-follow-manager" aria-labelledby="phase2FollowHeading"><h4 id="phase2FollowHeading">Follow Manager</h4><p class="muted">Search Spotify artists, review accounts you follow, and manage follows. This operates only through your separate Phase 2 authorization.</p><div class="p2-follow-search"><input id="phase2ArtistQuery" type="search" maxlength="200" placeholder="Search Spotify artists…" autocomplete="off"><button class="btn primary" id="phase2ArtistSearchBtn" type="button">Search</button></div><div id="phase2SearchResults" class="p2-artist-list" aria-live="polite"></div><div style="margin-top:14px"><button class="btn" id="phase2LoadFollowedBtn" type="button">Load followed artists</button></div><div id="phase2FollowedList" class="p2-artist-list"></div><p class="p2-follow-status" id="phase2FollowStatus" role="status" aria-live="polite">Connect Phase 2 Spotify to use Follow Manager.</p></section><div class="automation-empty"><strong>No automations are running</strong><p class="muted">Your Spotify data has not been changed by this workspace. Scheduled actions remain disabled until separately implemented and approved.</p></div></section></div>';
  const pinned=(()=>{try{return new Set(JSON.parse(localStorage.getItem('sst_pinned_main_playlists')||'[]'))}catch(_){return new Set()}})();
  if(state.playlistTab==='recent'&&!state.selectedMainPlaylist){
   const recentRecords=(Array.isArray(state.data.recent)?state.data.recent:[]);
@@ -5765,7 +5777,71 @@ function render(){
  }).join('')+'</div>';
 }
 function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function cleanPlaylistDisplayName(s){return String(s||'').replace(/\*\*/g,'').replace(/\s{2,}/g,' ').trim()} 
+function cleanPlaylistDisplayName(s){return String(s||'').replace(/\*\*/g,'').replace(/\s{2,}/g,' ').trim()}
+const PHASE2_API_ORIGIN='https://streamtracker-phase2-api.streamtracker-phase1.workers.dev';
+let phase2FollowedArtists=[],phase2FollowedAfter='',phase2SearchResults=[];
+function phase2SessionToken(){try{return sessionStorage.getItem('sst_phase2_session')||''}catch(_){return ''}}
+async function phase2Api(path,method='GET'){
+ const token=phase2SessionToken();if(!token)throw new Error('Connect your separate Phase 2 Spotify account first.');
+ const headers={'Accept':'application/json','Authorization':'Bearer '+token};
+ const response=await fetch(PHASE2_API_ORIGIN+path,{method,headers,cache:'no-store'});
+ if(!response.ok){let message='Phase 2 request failed (HTTP '+response.status+').';try{const data=await response.json();if(data&&data.error)message=data.error}catch(_){}throw new Error(message)}
+ if(response.status===204)return null;
+ return response.json();
+}
+function phase2FollowStatus(message){const node=$('phase2FollowStatus');if(node)node.textContent=message}
+function renderPhase2ArtistRows(hostId,items,action){
+ const host=$(hostId);if(!host)return;
+ if(!items.length){host.innerHTML='<p class="muted">No artists to display.</p>';return}
+ host.innerHTML=items.map(artist=>{
+  const id=String(artist.id||'');if(!/^[A-Za-z0-9]{22}$/.test(id))return '';
+  const image=artist.images?.[2]?.url||artist.images?.[1]?.url||artist.images?.[0]?.url||'';
+  const followers=Number(artist.followers?.total||0).toLocaleString();
+  const url=safeSpotifyOpenUrl(artist.external_urls?.spotify)||'https://open.spotify.com/artist/'+encodeURIComponent(id);
+  const label=action==='follow'?'Follow':'Unfollow';
+  return '<div class="p2-artist-row">'+(image?'<img src="'+escapeHtml(image)+'" alt="" loading="lazy">':'<div class="cover" style="width:42px;height:42px;display:grid;place-items:center">♫</div>')+'<div class="meta"><strong>'+escapeHtml(artist.name||'Unknown artist')+'</strong><small>'+escapeHtml(followers+' followers')+'</small></div><a class="btn" href="'+escapeHtml(url)+'" target="_blank" rel="noopener">Spotify</a><button class="btn" type="button" data-phase2-'+action+'="'+escapeHtml(id)+'">'+label+'</button></div>';
+ }).join('');
+}
+function renderPhase2FollowedArtists(){
+ const host=$('phase2FollowedList');if(!host)return;
+ renderPhase2ArtistRows('phase2FollowedList',phase2FollowedArtists,'unfollow');
+ if(phase2FollowedAfter){const more=document.createElement('button');more.className='btn';more.type='button';more.id='phase2LoadMoreFollowedBtn';more.textContent='Load next 50 artists';host.appendChild(more)}
+}
+function renderPhase2SearchResults(){renderPhase2ArtistRows('phase2SearchResults',phase2SearchResults,'follow')}
+async function loadPhase2FollowedArtists(after=''){
+ try{
+  phase2FollowStatus('Loading followed artists…');
+  const query=new URLSearchParams({type:'artist',limit:'50'});if(after)query.set('after',after);
+  const data=await phase2Api('/spotify/me/following?'+query.toString());
+  const artists=data?.artists?.items||[];
+  phase2FollowedArtists=after?phase2FollowedArtists.concat(artists):artists;
+  phase2FollowedAfter=data?.artists?.cursors?.after||'';
+  renderPhase2FollowedArtists();
+  phase2FollowStatus(phase2FollowedArtists.length+' followed artist(s) loaded.');
+ }catch(error){phase2FollowStatus(error.message||'Could not load followed artists.')}
+}
+async function searchPhase2Artists(){
+ const input=$('phase2ArtistQuery'),query=String(input?.value||'').trim();if(!query){phase2FollowStatus('Enter an artist name to search.');return}
+ try{
+  phase2FollowStatus('Searching Spotify artists…');
+  const params=new URLSearchParams({q:query,type:'artist',limit:'10'});
+  const data=await phase2Api('/spotify/search?'+params.toString());
+  phase2SearchResults=data?.artists?.items||[];renderPhase2SearchResults();
+  phase2FollowStatus(phase2SearchResults.length+' matching artist(s) found.');
+ }catch(error){phase2FollowStatus(error.message||'Artist search failed.')}
+}
+async function changePhase2ArtistFollow(id,action,button){
+ if(!/^[A-Za-z0-9]{22}$/.test(String(id||'')))return;
+ if(button){button.disabled=true;button.textContent=action==='follow'?'Following…':'Unfollowing…'}
+ try{
+  const params=new URLSearchParams({type:'artist',ids:id});
+  await phase2Api('/spotify/me/following?'+params.toString(),action==='follow'?'PUT':'DELETE');
+  phase2FollowStatus(action==='follow'?'Artist followed successfully.':'Artist unfollowed successfully.');
+  await loadPhase2FollowedArtists();
+  if(action==='follow')await searchPhase2Artists();
+ }catch(error){phase2FollowStatus(error.message||'Follow action failed.');if(button){button.disabled=false;button.textContent=action==='follow'?'Follow':'Unfollow'}}
+}
+
 
 // Phase 2 OAuth uses a capture-phase handler so other delegated UI listeners cannot swallow the tap.
 document.addEventListener('click',e=>{
@@ -5779,6 +5855,11 @@ document.addEventListener('click',e=>{
  window.location.assign('https://streamtracker-phase2-api.streamtracker-phase1.workers.dev/oauth/start?origin='+returnOrigin);
 },true);
 document.addEventListener('click',e=>{
+ if(e.target.closest('#phase2ArtistSearchBtn')){searchPhase2Artists();return}
+ if(e.target.closest('#phase2LoadFollowedBtn')){phase2FollowedArtists=[];phase2FollowedAfter='';loadPhase2FollowedArtists();return}
+ if(e.target.closest('#phase2LoadMoreFollowedBtn')){loadPhase2FollowedArtists(phase2FollowedAfter);return}
+ const followButton=e.target.closest('[data-phase2-follow]');if(followButton){changePhase2ArtistFollow(followButton.dataset.phase2Follow,'follow',followButton);return}
+ const unfollowButton=e.target.closest('[data-phase2-unfollow]');if(unfollowButton){changePhase2ArtistFollow(unfollowButton.dataset.phase2Unfollow,'unfollow',unfollowButton);return}
  const copyButton=e.target.closest('[data-copy-link]');if(copyButton){const link=copyButton.dataset.copyLink||'';if(!link){copyButton.textContent='Unavailable';return}const markCopied=()=>{copyButton.textContent='Copied';copyButton.setAttribute('aria-label','Spotify link copied')};const markFailed=()=>{copyButton.textContent='Failed';copyButton.setAttribute('aria-label','Could not copy Spotify link')};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(link).then(markCopied).catch(()=>{const field=document.createElement('textarea');field.value=link;field.style.position='fixed';field.style.opacity='0';document.body.appendChild(field);field.select();try{document.execCommand('copy')?markCopied():markFailed()}catch(_){markFailed()}field.remove()})}else{const field=document.createElement('textarea');field.value=link;field.style.position='fixed';field.style.opacity='0';document.body.appendChild(field);field.select();try{document.execCommand('copy')?markCopied():markFailed()}catch(_){markFailed()}field.remove()}return}
  if(e.target.closest('#phase2ConnectBtn')){const button=$('phase2ConnectBtn');const status=$('phase2ConnectStatus');if(button){button.disabled=true;button.textContent='Opening Spotify…'}if(status)status.textContent='Starting the separate Phase 2 authorization. Review the permissions on Spotify before approving.';const returnOrigin=encodeURIComponent(location.origin);location.assign('https://streamtracker-phase2-api.streamtracker-phase1.workers.dev/oauth/start?origin='+returnOrigin);return}
  const playlistTab=e.target.closest('[data-playlist-tab]');if(playlistTab){const previous=captureSstView();state.playlistTab=playlistTab.dataset.playlistTab;state.selectedMainPlaylist=null;state.selectedRecentPlaylistEntries=null;render();pushSstNavigation(previous,'playlist-'+state.playlistTab);return}
@@ -6484,6 +6565,7 @@ setInterval(refreshPlaylistRotationDisplay,60000); // Display-only refresh; no S
    if(data&&data.authenticated===true&&data.user&&data.user.spotifyUserId){
     if(status)status.textContent='Connected to Spotify for Phase 2. Follow permissions are available.';
     if(button){button.textContent='Phase 2 Connected';button.disabled=true;}
+    loadPhase2FollowedArtists();
    }else throw new Error('Spotify authorization returned, but no active Phase 2 session was found.');
   }catch(error){if(status)status.textContent=error.message||'Phase 2 session could not be verified.';if(button){button.textContent='Retry Phase 2 connection';button.disabled=false;}}
  }

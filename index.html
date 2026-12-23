@@ -6444,9 +6444,16 @@ setInterval(refreshPlaylistRotationDisplay,60000); // Display-only refresh; no S
  const phase2Return=location.hash.startsWith('#phase2-automation');
  let phase2Session='';
  if(phase2Return){
-  const match=location.hash.match(/[&?]phase2_session=([A-Za-z0-9_-]+)/);
-  if(match)phase2Session=match[1];
-  if(phase2Session){try{sessionStorage.setItem('sst_phase2_session',phase2Session)}catch(_){}}
+  const match=location.hash.match(/[&?]phase2_code=([A-Za-z0-9_-]+)/);
+  if(match){
+   try{
+    const handoff=await fetch('https://streamtracker-phase2-api.streamtracker-phase1.workers.dev/auth/handoff',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({code:match[1]})});
+    if(!handoff.ok)throw new Error('Phase 2 session handoff failed (HTTP '+handoff.status+').');
+    const handoffData=await handoff.json();phase2Session=handoffData.sessionToken||'';
+    if(!phase2Session)throw new Error('Phase 2 session handoff returned no session.');
+    sessionStorage.setItem('sst_phase2_session',phase2Session);
+   }catch(error){console.warn('Phase 2 secure handoff failed:',error);}
+  }
   history.replaceState({},'',location.pathname+'#sst-app');
   activeSection='playlists';state.view='playlists';state.playlistTab='automation';
  }

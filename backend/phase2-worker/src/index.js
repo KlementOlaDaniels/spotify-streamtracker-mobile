@@ -79,10 +79,25 @@ function oauthBindingCookie(token, maxAge = OAUTH_SECONDS) {
 function clearOAuthBindingCookie() {
   return `${OAUTH_BINDING_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 }
+const PHASE2_PAGES_HOST = "streamtracker-phase1-preview-20261222.pages.dev";
+function isAllowedAppOrigin(origin, env) {
+  if (!origin) return false;
+  const configured = (env.ALLOWED_ORIGINS || "")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  if (configured.includes(origin)) return true;
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== "https:" || parsed.origin !== origin ||
+        parsed.username || parsed.password || parsed.port) return false;
+    const hostname = parsed.hostname.toLowerCase();
+    return hostname === PHASE2_PAGES_HOST ||
+      hostname.endsWith("." + PHASE2_PAGES_HOST);
+  } catch (_) {
+    return false;
+  }
+}
 function allowedOrigin(request, env) {
-  const origin = request.headers.get("Origin");
-  return !!origin && (env.ALLOWED_ORIGINS || "")
-    .split(",").map(value => value.trim()).filter(Boolean).includes(origin);
+  return isAllowedAppOrigin(request.headers.get("Origin"), env);
 }
 function cors(request, env) {
   const origin = request.headers.get("Origin");
@@ -148,7 +163,7 @@ async function beginOAuth(request, env) {
   const allowedOrigins = (env.ALLOWED_ORIGINS || "")
     .split(",").map(value => value.trim()).filter(Boolean);
   const requestedOrigin = new URL(request.url).searchParams.get("origin") || "";
-  let initiatingOrigin = allowedOrigins.includes(requestedOrigin) ? requestedOrigin : "";
+  let initiatingOrigin = isAllowedAppOrigin(requestedOrigin, env) ? requestedOrigin : "";
   if (!initiatingOrigin) {
     const headerOrigin = request.headers.get("Origin");
     initiatingOrigin = headerOrigin && headerOrigin !== "null" ? headerOrigin : "";
@@ -157,7 +172,7 @@ async function beginOAuth(request, env) {
     try { initiatingOrigin = new URL(request.headers.get("Referer") || "").origin; }
     catch (_) { initiatingOrigin = ""; }
   }
-  const allowedOAuthOrigin = !!initiatingOrigin && allowedOrigins.includes(initiatingOrigin);
+  const allowedOAuthOrigin = isAllowedAppOrigin(initiatingOrigin, env);
   if (!allowedOAuthOrigin) return json({ error: "Origin is not allowed" }, 403);
   if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_REDIRECT_URI || !env.ALLOWED_ORIGINS) {
     return json({ error: "OAuth configuration is incomplete" }, 503);
@@ -354,10 +369,7 @@ async function callback(request, env) {
 
   // Return to the exact allowlisted app origin that initiated this OAuth flow.
   // The first allowlist entry may be production while this flow began on preview.
-  const origin = tx.app_origin && (env.ALLOWED_ORIGINS || "")
-    .split(",").map(value => value.trim()).includes(tx.app_origin)
-      ? tx.app_origin
-      : "";
+  const origin = isAllowedAppOrigin(tx.app_origin, env) ? tx.app_origin : "";
   const handoffCode = randomToken(32);
   const handoffHash = await sha256(handoffCode);
   await env.DB.prepare("INSERT INTO session_handoffs(code_hash,session_id,expires_at,created_at) VALUES(?,?,?,?)")

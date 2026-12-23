@@ -57,6 +57,8 @@ The first Follow Manager slice adds:
 - A dedicated artist search and followed-artists UI in the Phase 2 Automation workspace.
 - A narrow authenticated proxy allowlist for GET /search, GET /me/following, and PUT/DELETE /me/following.
 - Query validation for artist-only search and follow operations, with 1–50 validated Spotify artist IDs per mutation.
-- Unit tests for the route and query allowlist.
+- Server-side enforcement of `user-follow-read` and `user-follow-modify` scopes.
+- Audit events for follow/unfollow attempts without storing artist IDs in audit details.
+- Unit tests for route, query, and scope allowlists, plus a dedicated GitHub Actions test workflow.
 
 The Phase 2 Worker source change is committed separately from the frontend. This branch has not been deployed to the Phase 2 Worker or production website as part of this code change.

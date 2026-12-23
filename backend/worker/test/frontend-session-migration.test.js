@@ -5,6 +5,17 @@ const html=readFileSync("../../index.html","utf8");
 const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
 const appScript=scripts.at(-1);
 describe("R14.97.11 Phase 1 frontend session migration",()=>{
+ it("preserves the Phase 2 OAuth handoff fragment until the one-time code is redeemed",()=>{
+  const initializer=appScript.indexOf("const preservePhase2Return=location.hash.startsWith('#phase2-automation')");
+  const handoff=appScript.indexOf("const phase2Return=location.hash.startsWith('#phase2-automation')");
+  expect(initializer).toBeGreaterThanOrEqual(0);
+  expect(handoff).toBeGreaterThan(initializer);
+  const boot=appScript.slice(initializer,handoff);
+  expect(boot).toContain("const initialAppHash=preservePhase2Return?location.hash:'#sst-app'");
+  expect(boot).toContain("},'',initialAppHash)");
+  expect(appScript).toContain("location.hash.match(/[&?]phase2_code=([A-Za-z0-9_-]+)/)");
+ });
+
  it("parses the complete application script",()=>{expect(appScript).toBeTruthy();expect(()=>new Script(appScript)).not.toThrow()});
  it("wires Connect Spotify to a top-level backend OAuth navigation",()=>{
   expect(html).toContain("$('connectBtn').onclick=connect");

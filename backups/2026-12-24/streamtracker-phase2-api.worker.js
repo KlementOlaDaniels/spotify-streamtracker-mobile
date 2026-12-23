@@ -1,7 +1,3 @@
---e924da1894a54232ae1d93edb1cdaaaa8a34e887ac1113b8acd54cca7e7a
-Content-Disposition: form-data; name="index.js"; filename="index.js"
-Content-Type: application/javascript+module
-
 const COOKIE = "__Host-st_session";
 const OAUTH_BINDING_COOKIE = "__Host-st_oauth";
 const SESSION_SECONDS = 60 * 60 * 24 * 14;
@@ -473,7 +469,215 @@ async function spotifyProxy(request,env,p,url){
   if(Number(request.headers.get("Content-Length")||0)>SPOTIFY_BODY_LIMIT)return json({error:"Request body is too large"},413,cors(request,env));
   if((request.headers.get("Content-Type")||"").split(";")[0].trim().toLowerCase()!=="application/json")return json({error:"Content-Type must be application/json"},415,cors(request,env));
   body=await request.arrayBuffer();if(body.byteLength>SPOTIFY_BODY_LIMIT)return json({error:"Request body is too large"},413,cors(request,env));
-  try{if(body.byteL
+  try{if(body.byteLength)JSON.parse(new TextDecoder().decode(body))}catch(_){return json({error:"Request body must contain valid JSON"},400,cors(request,env))}
+ }
+ let connection=await loadConnection(env,p);if(!connection)return json({error:"Spotify connection requires reconnection"},401,cors(request,env));
+ if(connection.access_expires_at<=Math.floor(Date.now()/1000)+REFRESH_SKEW_SECONDS){
+  const r=await observedRefresh(env,p,connection);
+  if(!r.connection){const h={...cors(request,env)};if(r.retryAfter)h["retry-after"]=r.retryAfter;return json({error:r.error==="reconnect"?"Spotify authorization expired; reconnect required":"Spotify token refresh unavailable"},r.status||502,h)}
+  connection=r.connection;
+ }
+ let token=await decryptToken(env,connection.access_token_ciphertext,connection.access_token_nonce,"spotify:"+p.spotifyUserId+":"+connection.connection_id+":access");
+ const target=new URL("/v1/"+decoded,SPOTIFY_API_ORIGIN);target.search=url.search;
+ const send=()=>fetch(target.toString(),{method:request.method,headers:{Authorization:"Bearer "+token,...(body?{"content-type":"application/json"}:{})},...(body?{body}:{})});
+ let upstream=await send();
+ if(upstream.status===401){
+  const current=await loadConnection(env,p);if(!current)return json({error:"Spotify connection requires reconnection"},401,cors(request,env));
+  // If a parallel request already replaced the access token, reuse that token.
+  // Otherwise force one refresh because Spotify rejected the token even if its
+  // recorded expiry is still in the future.
+  const tokenChanged=current.generation!==connection.generation||
+   current.access_token_ciphertext!==connection.access_token_ciphertext||
+   current.access_token_nonce!==connection.access_token_nonce;
+  let latest=current;
+  if(!tokenChanged){
+   const r=await observedRefresh(env,p,current,true);
+   if(!r.connection){const h={...cors(request,env)};if(r.retryAfter)h["retry-after"]=r.retryAfter;return json({error:"Spotify authorization expired; reconnect required"},r.status||401,h)}
+   latest=r.connection;
+  }
+  token=await decryptToken(env,latest.access_token_ciphertext,latest.access_token_nonce,"spotify:"+p.spotifyUserId+":"+latest.connection_id+":access");
+  upstream=await send();
+ }
+ const headers=new Headers({...cors(request,env),"cache-control":"no-store","x-content-type-options":"nosniff"});
+ for(const name of ["content-type","retry-after"]){const v=upstream.headers.get(name);if(v)headers.set(name,v)}
+ if([204,205,304].includes(upstream.status))return new Response(null,{status:upstream.status,headers});
+ return new Response(await upstream.arrayBuffer(),{status:upstream.status,headers});
+}
 
---- TRUNCATED ---
-Response was ~8,522 tokens (limit: 6,000). Use more specific queries to reduce response size.
+const OAUTH_TRANSACTION_RETENTION_SECONDS = 24 * 60 * 60;
+const OAUTH_TRANSACTION_CLEANUP_BATCH_SIZE = 500;
+
+async function cleanupOAuthTransactions(env, now = Math.floor(Date.now() / 1000)) {
+  const cutoff = now - OAUTH_TRANSACTION_RETENTION_SECONDS;
+  const result = await env.DB.prepare(`
+    DELETE FROM oauth_transactions
+    WHERE transaction_id IN (
+      SELECT transaction_id
+      FROM oauth_transactions
+      WHERE
+        (consumed_at IS NOT NULL AND consumed_at < ?)
+        OR
+        (consumed_at IS NULL AND expires_at < ?)
+      ORDER BY CASE
+        WHEN consumed_at IS NOT NULL THEN consumed_at
+        ELSE expires_at
+      END ASC
+      LIMIT ?
+    )
+  `).bind(cutoff, cutoff, OAUTH_TRANSACTION_CLEANUP_BATCH_SIZE).run();
+  return Number(result.meta?.changes || 0);
+}
+
+export default {
+  async scheduled(_controller, env, _ctx) {
+    const startedAt = Date.now();
+    try {
+      const deleted = await cleanupOAuthTransactions(env);
+      operationalEvent("scheduled_oauth_cleanup", {
+        outcome: "success",
+        count: Math.max(0, Math.min(OAUTH_TRANSACTION_CLEANUP_BATCH_SIZE, deleted)),
+        batch_limit_reached: deleted >= OAUTH_TRANSACTION_CLEANUP_BATCH_SIZE,
+        duration_ms: Math.max(0, Date.now() - startedAt)
+      });
+    } catch (_) {
+      operationalEvent("scheduled_oauth_cleanup", {
+        outcome: "failure",
+        reason_code: "cleanup_failed",
+        duration_ms: Math.max(0, Date.now() - startedAt)
+      });
+      throw _;
+    }
+  },
+
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    const headers = cors(request, env);
+
+    if (request.method === "OPTIONS") {
+      if (!allowedOrigin(request, env)) return new Response(null, { status: 403 });
+      return new Response(null, {
+        status: 204,
+        headers: {
+          ...headers,
+          "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
+          "access-control-allow-headers": "content-type,authorization",
+          "access-control-max-age": "86400"
+        }
+      });
+    }
+
+    const requestId = crypto.randomUUID();
+    const observed = async (event, route, operation) => {
+      const startedAt = Date.now();
+      try {
+        const response = await operation();
+        operationalEvent(event, {
+          request_id: requestId,
+          route,
+          outcome: response.status < 400 ? "success" : response.status < 500 ? "denied" : "failure",
+          status: response.status,
+          duration_ms: Math.max(0, Date.now() - startedAt)
+        });
+        return response;
+      } catch (error) {
+        operationalEvent(event, {
+          request_id: requestId,
+          route,
+          outcome: "failure",
+          reason_code: "operation_failed",
+          duration_ms: Math.max(0, Date.now() - startedAt)
+        });
+        throw error;
+      }
+    };
+    try {
+      if (path === "/health" && request.method === "GET") {
+        return json({ ok: true, service: "streamtracker-phase2-api", phase: "2" }, 200, headers);
+      }
+      if (path === "/oauth/start" && request.method === "GET") {
+        return observed("oauth_start", path, () => beginOAuth(request, env));
+      }
+      if (path === "/oauth/callback" && request.method === "GET") {
+        return observed("oauth_callback", path, () => callback(request, env));
+      }
+      if (path === "/auth/handoff" && request.method === "POST") {
+        if (!allowedOrigin(request, env)) return json({ error: "Origin is not allowed" }, 403, headers);
+        let body = {};
+        try { body = await request.json(); } catch (_) {}
+        const code = typeof body.code === "string" ? body.code : "";
+        if (!/^[A-Za-z0-9_-]{40,}$/.test(code)) return json({ error: "Invalid handoff code" }, 400, headers);
+        const now = Math.floor(Date.now() / 1000);
+        const codeHash = await sha256(code);
+        const consumed = await env.DB.prepare("UPDATE session_handoffs SET consumed_at=? WHERE code_hash=? AND consumed_at IS NULL AND expires_at>? RETURNING session_id")
+          .bind(now, codeHash, now).first();
+        if (!consumed?.session_id) return json({ error: "Handoff code expired or already used" }, 401, headers);
+        const newToken = randomToken(32);
+        const newHash = await sha256(newToken);
+        const updated = await env.DB.prepare("UPDATE sessions SET session_token_hash=?,last_seen_at=? WHERE session_id=? AND revoked_at IS NULL AND expires_at>? RETURNING session_id")
+          .bind(newHash, now, consumed.session_id, now).first();
+        if (!updated?.session_id) return json({ error: "Phase 2 session expired" }, 401, headers);
+        return json({ ok: true, sessionToken: newToken }, 200, headers);
+      }
+      if (path === "/auth/me" && request.method === "GET") {
+        const p = await principal(request, env);
+        return p
+          ? json({
+              authenticated: true,
+              user: { spotifyUserId: p.spotifyUserId, displayName: p.displayName },
+              scopes: p.scopes.split(/\s+/).filter(Boolean),
+              role: p.isAdmin ? "main_admin" : "user"
+            }, 200, headers)
+          : json({ authenticated: false }, 401, headers);
+      }
+      if (path === "/auth/logout" && request.method === "POST") {
+        if (!allowedOrigin(request, env)) return json({ error: "Origin is not allowed" }, 403);
+        const p = await principal(request, env);
+        if (p) {
+          const now = Math.floor(Date.now() / 1000);
+          await env.DB.prepare(
+            "UPDATE sessions SET revoked_at=? WHERE session_id=? AND revoked_at IS NULL"
+          ).bind(now, p.sessionId).run();
+          await audit(env, p.userId, "logout", p.userId, "success");
+        }
+        return json({ ok: true }, 200, { ...headers, "set-cookie": clearCookie() });
+      }
+      if (path.startsWith("/spotify/")) {
+        return observed("spotify_proxy", "/spotify/*", async () => {
+          const p = await principal(request, env);
+          if (!p) return json({ error: "Authentication required" }, 401, headers);
+          return spotifyProxy(request, env, p, url);
+        });
+      }
+      if (path === "/admin/status" && request.method === "GET") {
+        const p = await principal(request, env);
+        if (!p) return json({ error: "Authentication required" }, 401, headers);
+        if (!p.isAdmin) {
+          await audit(env, p.userId, "admin_status", null, "denied");
+          return json({ error: "Forbidden" }, 403, headers);
+        }
+        return json({ authorized: true, role: "main_admin" }, 200, headers);
+      }
+      return json({ error: "Not found" }, 404, headers);
+    } catch (_) {
+      const route = path === "/oauth/start" || path === "/oauth/callback" ||
+        path === "/auth/me" || path === "/auth/logout" ||
+        path === "/admin/status" || path === "/health" ? path :
+        path.startsWith("/spotify/") ? "/spotify/*" : "other";
+      operationalEvent("worker_error", {
+        request_id: requestId,
+        route,
+        outcome: "failure",
+        status: 500,
+        reason_code: "unhandled_worker_error"
+      });
+      const failureHeaders = path === "/oauth/callback"
+        ? { ...headers, "set-cookie": clearOAuthBindingCookie() }
+        : headers;
+      return json({
+        error: "Internal server error",
+        requestId
+      }, 500, failureHeaders);
+    }
+  }
+};

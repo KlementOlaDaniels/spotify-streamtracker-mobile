@@ -147,6 +147,14 @@ async function beginOAuth(request, env) {
     try { initiatingOrigin = new URL(request.headers.get("Referer") || "").origin; }
     catch (_) { initiatingOrigin = ""; }
   }
+  // Some mobile browsers suppress Referer on cross-origin top-level navigations.
+  // Accept an explicit return origin only when it exactly matches our allowlist.
+  if (!initiatingOrigin) {
+    const requestedOrigin = new URL(request.url).searchParams.get("origin") || "";
+    if ((env.ALLOWED_ORIGINS || "").split(",").map(value => value.trim()).includes(requestedOrigin)) {
+      initiatingOrigin = requestedOrigin;
+    }
+  }
   const allowedOAuthOrigin = !!initiatingOrigin && (env.ALLOWED_ORIGINS || "")
     .split(",").map(value => value.trim()).filter(Boolean).includes(initiatingOrigin);
   if (!allowedOAuthOrigin) return json({ error: "Origin is not allowed" }, 403);

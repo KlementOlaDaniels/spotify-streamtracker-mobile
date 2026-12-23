@@ -1,0 +1,5 @@
+{
+  "name": "streamtracker-phase2-worker",
+  "private": true,
+  "type": "module"
+}

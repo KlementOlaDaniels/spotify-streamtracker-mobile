@@ -135,28 +135,23 @@ async function audit(env, actor, action, target, outcome, details = {}) {
     ).run();
 }
 async function beginOAuth(request, env) {
-  // OAuth starts as a top-level navigation so the browser stores the
-  // HttpOnly binding cookie in a first-party context. GET navigations do
-  // not reliably include Origin, so validate the initiating page's Referer.
-  // Some browsers/webviews serialize an opaque navigation origin as the
-  // literal string "null". Treat that as absent and fall back to Referer;
-  // never let an opaque Origin mask a valid, allowlisted page origin.
-  const headerOrigin = request.headers.get("Origin");
-  let initiatingOrigin = headerOrigin && headerOrigin !== "null" ? headerOrigin : "";
+  // OAuth is a top-level navigation. Prefer the explicit return origin
+  // when it exactly matches the configured allowlist. Mobile browsers may
+  // send a stale/opaque Referer (or an Origin unrelated to the initiating
+  // preview); that header must not override a validated allowlisted target.
+  const allowedOrigins = (env.ALLOWED_ORIGINS || "")
+    .split(",").map(value => value.trim()).filter(Boolean);
+  const requestedOrigin = new URL(request.url).searchParams.get("origin") || "";
+  let initiatingOrigin = allowedOrigins.includes(requestedOrigin) ? requestedOrigin : "";
+  if (!initiatingOrigin) {
+    const headerOrigin = request.headers.get("Origin");
+    initiatingOrigin = headerOrigin && headerOrigin !== "null" ? headerOrigin : "";
+  }
   if (!initiatingOrigin) {
     try { initiatingOrigin = new URL(request.headers.get("Referer") || "").origin; }
     catch (_) { initiatingOrigin = ""; }
   }
-  // Some mobile browsers suppress Referer on cross-origin top-level navigations.
-  // Accept an explicit return origin only when it exactly matches our allowlist.
-  if (!initiatingOrigin) {
-    const requestedOrigin = new URL(request.url).searchParams.get("origin") || "";
-    if ((env.ALLOWED_ORIGINS || "").split(",").map(value => value.trim()).includes(requestedOrigin)) {
-      initiatingOrigin = requestedOrigin;
-    }
-  }
-  const allowedOAuthOrigin = !!initiatingOrigin && (env.ALLOWED_ORIGINS || "")
-    .split(",").map(value => value.trim()).filter(Boolean).includes(initiatingOrigin);
+  const allowedOAuthOrigin = !!initiatingOrigin && allowedOrigins.includes(initiatingOrigin);
   if (!allowedOAuthOrigin) return json({ error: "Origin is not allowed" }, 403);
   if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_REDIRECT_URI || !env.ALLOWED_ORIGINS) {
     return json({ error: "OAuth configuration is incomplete" }, 503);

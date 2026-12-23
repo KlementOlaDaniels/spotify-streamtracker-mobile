@@ -358,7 +358,11 @@ async function callback(request, env) {
     .split(",").map(value => value.trim()).includes(tx.app_origin)
       ? tx.app_origin
       : "";
-  const responseHeaders = new Headers({ Location: origin ? origin + "/#phase2-automation&phase2_session=" + encodeURIComponent(sessionToken) : "/" });
+  const handoffCode = randomToken(32);
+  const handoffHash = await sha256(handoffCode);
+  await env.DB.prepare("INSERT INTO session_handoffs(code_hash,session_id,expires_at,created_at) VALUES(?,?,?,?)")
+    .bind(handoffHash, sessionId, completedAt + 120, completedAt).run();
+  const responseHeaders = new Headers({ Location: origin ? origin + "/#phase2-automation&phase2_code=" + encodeURIComponent(handoffCode) : "/" });
   responseHeaders.append("Set-Cookie", cookieHeader(sessionToken));
   responseHeaders.append("Set-Cookie", clearOAuthBindingCookie());
   return new Response(null, { status: 302, headers: responseHeaders });
@@ -584,6 +588,24 @@ export default {
       }
       if (path === "/oauth/callback" && request.method === "GET") {
         return observed("oauth_callback", path, () => callback(request, env));
+      }
+      if (path === "/auth/handoff" && request.method === "POST") {
+        if (!allowedOrigin(request, env)) return json({ error: "Origin is not allowed" }, 403, headers);
+        let body = {};
+        try { body = await request.json(); } catch (_) {}
+        const code = typeof body.code === "string" ? body.code : "";
+        if (!/^[A-Za-z0-9_-]{40,}$/.test(code)) return json({ error: "Invalid handoff code" }, 400, headers);
+        const now = Math.floor(Date.now() / 1000);
+        const codeHash = await sha256(code);
+        const consumed = await env.DB.prepare("UPDATE session_handoffs SET consumed_at=? WHERE code_hash=? AND consumed_at IS NULL AND expires_at>? RETURNING session_id")
+          .bind(now, codeHash, now).first();
+        if (!consumed?.session_id) return json({ error: "Handoff code expired or already used" }, 401, headers);
+        const newToken = randomToken(32);
+        const newHash = await sha256(newToken);
+        const updated = await env.DB.prepare("UPDATE sessions SET session_token_hash=?,last_seen_at=? WHERE session_id=? AND revoked_at IS NULL AND expires_at>? RETURNING session_id")
+          .bind(newHash, now, consumed.session_id, now).first();
+        if (!updated?.session_id) return json({ error: "Phase 2 session expired" }, 401, headers);
+        return json({ ok: true, sessionToken: newToken }, 200, headers);
       }
       if (path === "/auth/me" && request.method === "GET") {
         const p = await principal(request, env);

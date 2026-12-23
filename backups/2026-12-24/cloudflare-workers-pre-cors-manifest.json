@@ -1,0 +1,11 @@
+{
+  "captured_at": "2026-12-24",
+  "purpose": "Pre-change backup of Phase 1 and Phase 2 Cloudflare Worker source and non-secret bindings. Secret values intentionally excluded.",
+  "account_id": "9d6e7bca26c75b8bfccf16d084747556",
+  "workers": {
+    "streamtracker-phase1-api": [],
+    "streamtracker-phase2-api": []
+  },
+  "phase2_worker_deployment": "ca191a56-3c4b-41a6-828c-8eb26522f63b",
+  "phase2_worker_version": "b286e78c-a36c-4c77-ae03-0ef568d5bd01"
+}

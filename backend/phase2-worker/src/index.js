@@ -416,6 +416,12 @@ export function spotifyQueryAllowed(pathname,method,params){
  }
  return true;
 }
+export function spotifyScopeAllowed(pathname,method,scopes){
+ const p=pathname.replace(/\/+$/,"")||"/";
+ const required=p==="/me/following"?(method==="GET"?"user-follow-read":["PUT","DELETE"].includes(method)?"user-follow-modify":null):null;
+ if(!required)return true;
+ return String(scopes||"").split(/\s+/).filter(Boolean).includes(required);
+}
 async function decryptToken(env,ciphertext,nonce,aad){
  const key=await encryptionKey(env);
  const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:fromB64url(nonce),additionalData:encoder.encode(aad)},key,fromB64url(ciphertext));
@@ -501,6 +507,8 @@ async function spotifyProxy(request,env,p,url){
  } else if(bodylessFollowChange&&Number(request.headers.get("Content-Length")||0)>0){
   return json({error:"Follow-management requests must not include a body"},400,cors(request,env));
  }
+ const requiredScope=decoded==="/me/following"?(request.method==="GET"?"user-follow-read":["PUT","DELETE"].includes(request.method)?"user-follow-modify":null):null;
+ if(requiredScope&&!spotifyScopeAllowed("/"+decoded,request.method,p.scopes))return json({error:"Phase 2 Spotify permission is missing: "+requiredScope},403,cors(request,env));
  let connection=await loadConnection(env,p);if(!connection)return json({error:"Spotify connection requires reconnection"},401,cors(request,env));
  if(connection.access_expires_at<=Math.floor(Date.now()/1000)+REFRESH_SKEW_SECONDS){
   const r=await observedRefresh(env,p,connection);
@@ -527,6 +535,10 @@ async function spotifyProxy(request,env,p,url){
   }
   token=await decryptToken(env,latest.access_token_ciphertext,latest.access_token_nonce,"spotify:"+p.spotifyUserId+":"+latest.connection_id+":access");
   upstream=await send();
+ }
+ if(decoded==="/me/following"&&["PUT","DELETE"].includes(request.method)){
+  try{await audit(env,p.userId,request.method==="PUT"?"phase2_follow_artists":"phase2_unfollow_artists",p.userId,upstream.ok?"success":"failure",{artist_count:(url.searchParams.get("ids")||"").split(",").filter(Boolean).length,spotify_status:upstream.status})}
+  catch(_){operationalEvent("phase2_follow_audit_write",{outcome:"failure",reason_code:"audit_write_failed"})}
  }
  const headers=new Headers({...cors(request,env),"cache-control":"no-store","x-content-type-options":"nosniff"});
  for(const name of ["content-type","retry-after"]){const v=upstream.headers.get(name);if(v)headers.set(name,v)}

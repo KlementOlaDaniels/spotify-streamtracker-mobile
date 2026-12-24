@@ -722,6 +722,28 @@ header{margin:0 0 7px!important;padding:2px 0!important}
  color:var(--section-accent,#168b45)!important;
 }
 
+/* Phase 2 mobile layout guard: keep Automation content inside its card. */
+.automation-dashboard,
+.automation-heading,
+.automation-heading>div,
+.automation-empty{min-width:0;max-width:100%}
+.automation-heading>div{flex:1 1 220px}
+.automation-heading p,
+.automation-empty p,
+.automation-tool p{overflow-wrap:anywhere;word-break:normal;white-space:normal;max-width:100%}
+.automation-empty .btn{
+ display:inline-flex;align-items:center;justify-content:center;
+ position:static;float:none;clear:both;
+ max-width:100%;white-space:normal;text-align:center;
+ margin:12px 0 0;line-height:1.35;
+}
+.automation-empty #phase2ConnectStatus{display:block;margin-top:10px}
+@media(max-width:480px){
+ .automation-heading>div{flex-basis:100%}
+ .automation-empty{padding:13px}
+ .automation-empty .btn{width:100%;box-sizing:border-box}
+}
+
 </style>
 <script>
 /* Apply saved appearance before first paint to avoid a dark-theme flash. */

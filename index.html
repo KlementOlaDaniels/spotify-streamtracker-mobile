@@ -594,6 +594,33 @@ header{margin:0 0 7px!important;padding:2px 0!important}
 
 @media(max-width:380px){.curator-workspace-tab{font-size:14px;min-height:68px;padding-left:3px;padding-right:3px}.curator-workspace-panel{padding:8px}}
 </style>
+<style id="sst-theme-overrides">
+:root[data-theme="light"]{
+ color-scheme:light;
+ --bg:#f5f7f5;--panel:#fff;--panel2:#edf1ed;--line:#cbd5cd;
+ --text:#000;--muted:#202820;--green:#087b35;--green2:#075c2b;--red:#b42332;
+}
+:root[data-theme="dark"]{
+ color-scheme:dark;
+ --bg:#0b0f0c;--panel:#141b16;--panel2:#1b241e;--line:#2a382e;
+ --text:#f1f5f1;--muted:#b8c4bb;--green:#1ed760;--green2:#b7f7ca;--red:#ff7777;
+}
+:root[data-theme="light"] body{background:var(--bg)!important;color:#000!important}
+:root[data-theme="light"] body :is(p,small,label,summary,span,li,output,strong,h1,h2,h3,h4,button,a){color:inherit}
+:root[data-theme="light"] body :is(p,small,label,.muted,.foot,.activity-note,.playlist-history-note,.meta small,.meta .detail,.empty p,.settings p,.settings small){color:#202820!important}
+:root[data-theme="light"] body :is(.eyebrow,.external,.export-small){color:#075c2b!important}
+:root[data-theme="light"] body :is(.stat,.content,.settings,.activity-panel,.activity-card,.overview-card,.rotation-meter,.rotation-manager-card,.distribution-card,.curator-collapsible,.diagnostics-result,.history-coverage-card,.detail-dialog,.empty){background:#fff!important;color:#000!important;border-color:#cbd5cd!important}
+:root[data-theme="light"] body :is(input,select,textarea,.rotation-form input,.rotation-form select,.field input){background:#fff!important;color:#000!important;border-color:#aebbb1!important}
+:root[data-theme="light"] body :is(button,.btn,.tab,.range,.micro-dashboard button){color:#000!important}
+:root[data-theme="light"] body :is(.btn,.tab.active,.range.active,.micro-dashboard button.active){background:#e8efe9!important;border-color:#aebbb1!important}
+:root[data-theme="light"] body .btn.primary{background:#1ed760!important;color:#000!important;border-color:#087b35!important}
+:root[data-theme="light"] body :is(.section-button,.section-dashboard .section-button){background:#fff!important;color:#000!important;border-color:#cbd5cd!important}
+:root[data-theme="light"] body :is(.rank,.account-name,.rotation-meter-head output,.rotation-track-row>span){color:#000!important}
+:root[data-theme="light"] body :is(.diagnostic-row,.item,.rotation-track-row){border-color:#d8e0da!important}
+:root[data-theme="light"] body :is(.distribution-track,.rotation-meter-track,.bar-track){background:#dfe7e1!important}
+.appearance-settings{margin:0 0 14px!important}
+.appearance-settings .field{justify-content:space-between;align-items:center}
+</style>
 </head>
 <body>
 <!-- R14.97.04 candidate: Phase 1 read-only Spotify account and playlist access audit; parent R14.97.02 preserved. -->
@@ -616,6 +643,18 @@ header{margin:0 0 7px!important;padding:2px 0!important}
  <button class="section-button" type="button" data-section="help" aria-pressed="false"><span class="section-icon" aria-hidden="true">ⓘ</span><span class="section-label"><span>Help</span><span>&amp;</span><span>Support</span></span></button>
 </nav>
 <nav class="micro-dashboard" id="microDashboard" aria-label="Section features"></nav>
+<details class="settings appearance-settings" id="appearanceSettings" open>
+ <summary>Appearance</summary>
+ <div class="field" style="align-items:center">
+  <label for="themeSelect"><strong>Colour theme</strong></label>
+  <select id="themeSelect" aria-label="Colour theme" style="min-width:170px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:9px">
+   <option value="system">System follow</option>
+   <option value="dark">Dark</option>
+   <option value="light">Lite</option>
+  </select>
+ </div>
+ <small id="themeStatus" role="status" aria-live="polite">Theme preference is saved on this device.</small>
+</details>
 <section class="settings" id="liveTrackerPanel" style="margin:0 0 16px">
  <div class="activity-heading" style="margin:0">
   <div><div class="eyebrow">Live listening capture</div><h2 style="margin:3px 0">StreamTracker</h2><small id="trackerStatus">Connect Spotify to start capturing new recent-played records</small></div>
@@ -6422,6 +6461,46 @@ setInterval(refreshPlaylistRotationDisplay,60000); // Display-only refresh; no S
 (async()=>{try{await recoverOrphanedTrackingSessions()}catch(err){state.trackingStorageWarning='Atomic IndexedDB coordination is unavailable; live capture will remain blocked until browser storage is available.'}auditTrackingResumeState();await handleCallback();if(!state.token){updateConnection();render()}if(state.token&&hasNowPlayingScope()){renderNowPlaying('Automatic monitoring is off. Use Check now only when needed.');}})();
 </script>
 <!-- R14.96.67: Removes stale Now Playing automatic-monitor UI references; manual Check now only. -->
+<script id="sst-theme-controller">
+(function(){
+ 'use strict';
+ const KEY='sst_theme_preference';
+ const root=document.documentElement;
+ const media=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
+ const allowed=['system','dark','light'];
+ let choice='system';
+ try{const saved=localStorage.getItem(KEY);if(allowed.includes(saved))choice=saved;}catch(_){}
+ function apply(){
+  const effective=choice==='system'?(media&&media.matches?'dark':'light'):choice;
+  root.dataset.theme=effective;
+  root.dataset.themeChoice=choice;
+  const meta=document.querySelector('meta[name="theme-color"]');
+  if(meta)meta.setAttribute('content',effective==='light'?'#f5f7f5':'#101410');
+  const select=document.getElementById('themeSelect');
+  if(select&&select.value!==choice)select.value=choice;
+  const status=document.getElementById('themeStatus');
+  if(status)status.textContent='Active theme: '+(effective==='light'?'Lite': 'Dark')+' · Preference: '+(choice==='system'?'System follow':choice==='light'?'Lite':'Dark')+'.';
+ }
+ function save(next){
+  if(!allowed.includes(next))return;
+  choice=next;
+  try{localStorage.setItem(KEY,choice);}catch(_){}
+  apply();
+ }
+ apply();
+ document.addEventListener('DOMContentLoaded',function(){
+  const select=document.getElementById('themeSelect');
+  if(select){select.value=choice;select.addEventListener('change',()=>save(select.value));}
+  apply();
+ });
+ if(media){
+  const onChange=()=>{if(choice==='system')apply();};
+  if(media.addEventListener)media.addEventListener('change',onChange);
+  else if(media.addListener)media.addListener(onChange);
+ }
+ window.addEventListener('storage',e=>{if(e.key===KEY){choice=allowed.includes(e.newValue)?e.newValue:'system';apply();}});
+})();
+</script>
 </body>
 </html>
 <!-- R14.96.50: Keeps Refresh metadata always visible and forces targeted metadata refresh while respecting retry cooldowns and the three-lookup cap. -->

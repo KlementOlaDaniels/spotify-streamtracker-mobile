@@ -3,7 +3,7 @@ import { Script } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { indexedDB, IDBObjectStore } from "fake-indexeddb";
 
-const html = readFileSync("../../Spotify_StreamTracker_R14.97.09_Frontend_Session_Migration_candidate.html", "utf8");
+const html = readFileSync("../../index.html", "utf8");
 const archiveStart = html.lastIndexOf("(function(root){", html.indexOf("async function mergeSnapshot(snapshot)"));
 const archiveEndMarker = "})(typeof globalThis!=='undefined'?globalThis:this);";
 const archiveEnd = html.indexOf(archiveEndMarker, archiveStart);

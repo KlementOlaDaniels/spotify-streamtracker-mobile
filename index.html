@@ -624,6 +624,52 @@ header{margin:0 0 7px!important;padding:2px 0!important}
 .playlist-planned-status{display:block;color:var(--muted);font-size:11px;margin-top:6px}
 
 @media(max-width:380px){.curator-workspace-tab{font-size:14px;min-height:68px;padding-left:3px;padding-right:3px}.curator-workspace-panel{padding:8px}}
+
+/* Phase 2 Theme Selection — user-controlled, persisted, system-aware */
+:root[data-theme="light"]{
+ color-scheme:light;
+ --bg:#f3f6f4;--panel:#ffffff;--panel2:#edf2ee;--line:#d2ddd5;--text:#17231b;--muted:#58675d;
+ --green:#168b45;--green2:#176b3a;--red:#c43f4b;
+}
+:root[data-theme="light"] body{background:radial-gradient(ellipse at 80% -10%,#d8f1df 0,transparent 42%),var(--bg);color:var(--text)}
+:root[data-theme="light"] .notice{background:#fff7e8;color:#654a1d;border-color:#dfc58f}
+:root[data-theme="light"] .stat,:root[data-theme="light"] .content,:root[data-theme="light"] .settings,
+:root[data-theme="light"] .activity-panel,:root[data-theme="light"] .activity-card,
+:root[data-theme="light"] .overview-card,:root[data-theme="light"] .rotation-meter,
+:root[data-theme="light"] .rotation-manager-card,:root[data-theme="light"] .distribution-card,
+:root[data-theme="light"] .curator-collapsible,:root[data-theme="light"] .playlist-planned-existing,
+:root[data-theme="light"] .playlist-planned-feature{background:#fff!important;color:var(--text);border-color:var(--line)}
+:root[data-theme="light"] .overview-card{background:linear-gradient(145deg,#fff,#f0f5f1)!important}
+:root[data-theme="light"] .distribution-card,:root[data-theme="light"] .rotation-manager-card,
+:root[data-theme="light"] .diagnostics-result,:root[data-theme="light"] .history-coverage-card{background:#f5f8f6!important}
+:root[data-theme="light"] .item{border-color:#e1e8e3}
+:root[data-theme="light"] .item[data-detail-index]:hover{background:#edf5ef}
+:root[data-theme="light"] .rotation-meter-track,:root[data-theme="light"] .bar-track,
+:root[data-theme="light"] .distribution-track{background:#dfe8e1}
+:root[data-theme="light"] .rotation-form input,:root[data-theme="light"] .rotation-form select,
+:root[data-theme="light"] .field input,:root[data-theme="light"] input,
+:root[data-theme="light"] select,:root[data-theme="light"] textarea{
+ background:#fff!important;color:#17231b!important;border-color:#cbd8ce!important
+}
+:root[data-theme="light"] .btn{background:#edf3ef;color:#17231b;border-color:#cbd8ce}
+:root[data-theme="light"] .btn.primary{background:#1ed760;color:#07130b;border-color:#1aa94c}
+:root[data-theme="light"] .tab.active,:root[data-theme="light"] .range.active{background:#e4f2e8;color:#155d32;border-color:#a9cdb4}
+:root[data-theme="light"] .section-dashboard .section-button{background:#fff;color:#536258;border-color:#d2ddd5}
+:root[data-theme="light"] .section-dashboard .section-button.active{background:color-mix(in srgb,var(--section-accent) 12%,#fff);color:#17231b}
+:root[data-theme="light"] .rotation-track-row,:root[data-theme="light"] .diagnostic-row{border-color:#dce6df}
+:root[data-theme="light"] .rotation-warning{color:#76551c}
+:root[data-theme="light"] .detail-dialog{background:#fff;color:#17231b;border-color:#d2ddd5}
+:root[data-theme="light"] .detail-dialog::backdrop{background:#17231b66}
+:root[data-theme="light"] .detail-cell,:root[data-theme="light"] .detail-close{background:#edf2ee;color:#17231b;border-color:#d2ddd5}
+:root[data-theme="light"] .empty{background:#fff}
+:root[data-theme="light"] .playlist-planned-feature p,:root[data-theme="light"] .playlist-planned-status,
+:root[data-theme="light"] .foot,:root[data-theme="light"] .activity-note{color:#617066}
+:root[data-theme="light"] .export-small{background:#edf3ef;color:#176b3a;border-color:#cbd8ce}
+.theme-control{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 auto 18px;padding:9px 12px;width:max-content;max-width:100%;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.theme-control label{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+.theme-control select{min-width:150px;border:1px solid var(--line);border-radius:9px;padding:8px 30px 8px 10px;background:var(--panel2);color:var(--text);font:inherit;font-size:13px}
+@media(max-width:420px){.theme-control{width:100%;justify-content:space-between}.theme-control select{min-width:0;flex:1;max-width:190px}}
+
 </style>
 </head>
 <body>
@@ -637,6 +683,14 @@ header{margin:0 0 7px!important;padding:2px 0!important}
 <header>
  <div class="brand"><strong>Streams &amp; Playlists Tracker for Spotify</strong></div>
 </header>
+<div class="theme-control" role="group" aria-label="Appearance settings">
+ <label for="themeSelect">Appearance</label>
+ <select id="themeSelect" aria-label="Choose colour theme">
+  <option value="system">System Follow</option>
+  <option value="dark">Dark</option>
+  <option value="light">Lite</option>
+ </select>
+</div>
 <span id="connectionPill" hidden>Not connected</span>
 <section class="hero account-hero" style="justify-content:space-between;align-items:center;width:100%"><div class="account-heading"><span class="account-name" id="accountNameDisplay" hidden></span></div><div class="actions" id="topActions"><button class="btn" id="syncBtn" disabled>↻ Refresh stats</button><button class="btn primary" id="connectBtn">Connect Spotify</button></div></section>
 <nav class="section-dashboard" id="sectionDashboard" aria-label="Main sections">
@@ -6573,6 +6627,47 @@ setInterval(refreshPlaylistRotationDisplay,60000); // Display-only refresh; no S
 })();
 </script>
 <!-- R14.96.67: Removes stale Now Playing automatic-monitor UI references; manual Check now only. -->
+
+<script>
+/* Phase 2 Theme Selection: default Lite for first-time visitors; persist choice locally. */
+(function(){
+ 'use strict';
+ const KEY='streamtracker-theme';
+ const root=document.documentElement;
+ const media=window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+ function readChoice(){
+  try{return localStorage.getItem(KEY)||'light';}catch(_){return 'light';}
+ }
+ let choice=readChoice();
+ function apply(){
+  const effective=choice==='system'?(media&&media.matches?'dark':'light'):choice;
+  root.dataset.theme=effective;
+  root.dataset.themeChoice=choice;
+  const meta=document.querySelector('meta[name="theme-color"]');
+  if(meta)meta.setAttribute('content',effective==='light'?'#f3f6f4':'#101410');
+  const select=document.getElementById('themeSelect');
+  if(select&&select.value!==choice)select.value=choice;
+ }
+ function save(next){
+  if(!['system','dark','light'].includes(next))return;
+  choice=next;
+  try{localStorage.setItem(KEY,choice);}catch(_){}
+  apply();
+ }
+ apply();
+ document.addEventListener('DOMContentLoaded',function(){
+  const select=document.getElementById('themeSelect');
+  if(select){select.value=choice;select.addEventListener('change',function(){save(select.value);});}
+ });
+ if(media){
+  const onSystemChange=()=>{if(choice==='system')apply();};
+  if(media.addEventListener)media.addEventListener('change',onSystemChange);
+  else if(media.addListener)media.addListener(onSystemChange);
+ }
+ window.addEventListener('storage',function(e){if(e.key===KEY){choice=e.newValue||'light';apply();}});
+})();
+</script>
+
 </body>
 </html>
 <!-- R14.96.50: Keeps Refresh metadata always visible and forces targeted metadata refresh while respecting retry cooldowns and the three-lookup cap. -->

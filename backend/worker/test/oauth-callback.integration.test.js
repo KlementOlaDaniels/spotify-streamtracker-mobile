@@ -501,7 +501,7 @@ describe("Spotify OAuth callback integration", () => {
     expect(location.pathname).toBe("/authorize");
     expect(location.searchParams.get("response_type")).toBe("code");
     expect(location.searchParams.get("code_challenge_method")).toBe("S256");
-    const requestedScopes = new Set((location.searchParams.get("scope") || "").split(/\\s+/).filter(Boolean));
+    const requestedScopes = new Set((location.searchParams.get("scope") || "").split(/\s+/).filter(Boolean));
     expect(requestedScopes.has("user-follow-read")).toBe(true);
     expect(requestedScopes.has("user-follow-modify")).toBe(true);
     expect(location.searchParams.get("state")).toBeTruthy();

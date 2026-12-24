@@ -23,4 +23,4 @@ jobs:
         with:
           node-version: 22
       - name: Test Phase 2 followed-artist route and scope controls
-        run: node --test test/phase2-follow-manager-routes.test.mjs
+        run: node --test test/phase2-follow-manager-routes.test.mjs test/phase2-follow-manager-frontend.test.mjs

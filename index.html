@@ -6696,11 +6696,15 @@ renderMicroDashboard('songs');
 setInterval(refreshPlaylistRotationDisplay,60000); // Display-only refresh; no Spotify API request.
 // R14.96.46: removed the five-minute automatic Spotify playlist-rotation cycle. Manual Run automation remains available.
 (async()=>{
+ try{sessionStorage.removeItem('sst_phase2_session')}catch(_){}
  try{await recoverOrphanedTrackingSessions()}catch(err){state.trackingStorageWarning='Atomic IndexedDB coordination is unavailable; live capture will remain blocked until browser storage is available.'}
  auditTrackingResumeState();
  await handleCallback();
  if(!state.token){updateConnection();render()}
- if(state.token&&hasFollowManagerScopes())loadPhase2FollowedArtists();
+ if(state.token){
+  if(hasFollowManagerScopes())loadPhase2FollowedArtists();
+  else phase2FollowStatus('Use the dashboard Spotify button to approve Follow Manager permissions.');
+ }
  if(state.token&&hasNowPlayingScope()){renderNowPlaying('Automatic monitoring is off. Use Check now only when needed.');}
 })();;
 </script>

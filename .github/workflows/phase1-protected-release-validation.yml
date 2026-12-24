@@ -1,6 +1,7 @@
 name: Phase 1 protected release validation
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - phase1-validation-r14-97-11

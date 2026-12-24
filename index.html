@@ -686,6 +686,10 @@ header{margin:0 0 7px!important;padding:2px 0!important}
 :root[data-theme="light"] .field input{background:#fff!important}
 
 </style>
+<script>
+/* Apply saved appearance before first paint to avoid a dark-theme flash. */
+(function(){try{var t=localStorage.getItem('streamtracker-theme')||'light';var m=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)');document.documentElement.dataset.theme=t==='system'?(m&&m.matches?'dark':'light'):t;}catch(_){document.documentElement.dataset.theme='light';}})();
+</script>
 </head>
 <body>
 <!-- R14.97.04 candidate: Phase 1 read-only Spotify account and playlist access audit; parent R14.97.02 preserved. -->

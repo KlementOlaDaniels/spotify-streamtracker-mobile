@@ -63,4 +63,4 @@ The first Follow Manager slice adds:
 
 The Phase 2 Worker source change is committed separately from the frontend. The Phase 2 Worker allowlist was updated to include the production website origin; its encryption secret binding was preserved. The new Worker source and frontend branch have not been deployed to the production website or Phase 2 Worker.
 
-The dedicated Node.js test workflow completed successfully on 2026-12-24 (GitHub Actions run 51468733890). It verifies the route allowlist, artist-only query validation, mutation limits, and required follow scopes.
+The dedicated Node.js test workflow completed successfully on 2026-12-24 (GitHub Actions run 51468834323). It verifies the Phase 2 Worker module parses, the frontend application script parses, Follow Manager UI/session wiring is present, the route allowlist is narrow, artist-only query validation and mutation limits are enforced, and the required follow scopes are checked.

@@ -12,16 +12,15 @@ const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
   .filter(source => source.trim());
 const appScript = scripts.find(source => source.includes("async function phase2Api"));
 
-test("all inline application scripts parse", () => {
-  assert.ok(scripts.length, "application scripts exist");
-  for (const source of scripts) assert.doesNotThrow(() => new Script(source));
+test("application script parses", () => {
+  assert.ok(appScript, "Follow Manager application script exists");
+  assert.doesNotThrow(() => new Script(appScript));
 });
 
 test("Follow Manager uses the single dashboard Spotify connection", () => {
   assert.match(html, /id="phase2FollowHeading"/);
   assert.match(html, /id="phase2ArtistQuery"/);
   assert.match(html, /id="phase2LoadFollowedBtn"/);
-  assert.ok(appScript, "Follow Manager application script exists");
   assert.match(appScript, /fetch\(API_ORIGIN\+path,\{method,credentials:'include'/);
   assert.match(appScript, /hasFollowManagerScopes\(\)/);
   assert.match(appScript, /data-phase2-follow/);

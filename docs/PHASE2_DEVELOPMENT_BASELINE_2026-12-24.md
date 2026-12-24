@@ -112,3 +112,11 @@ Each module must use the same Dashboard Spotify connection and existing backend 
 ## Next gated step
 
 Before any live Phase 2 Spotify test, establish a genuinely isolated backend preview with a separate D1 database and OAuth callback configuration, or obtain explicit approval for a backward-compatible shared-Worker release. Do not use the production D1 database for exploratory testing. The current Phase 2 UI can be previewed as static frontend code, but authenticated Follow Manager calls must not be tested against the production Worker until the user explicitly approves that risk.
+
+
+### Single-connection enforcement and existing Phase 2 Worker
+
+- The Dashboard's existing Phase 1 API remains the only frontend authentication/session authority. The Follow Manager calls the same API origin with credentialed requests and checks the scopes already present on that session. It does not start OAuth, create a second browser session, or call a separate Phase 2 API origin.
+- Cloudflare currently contains a legacy `streamtracker-phase2-api` Worker and a distinct D1 database named `streamtracker-phase2-automation`. Its settings still define a separate OAuth callback and the Worker subdomain/preview URLs are enabled. This Worker is not used by the unified-session frontend and must remain parked; do not reconnect it to the UI or use its separate OAuth flow. Do not delete its code or database as part of this work.
+- The Phase 1 Worker is bound to `streamtracker-phase1`; the parked legacy Phase 2 Worker is bound to `streamtracker-phase2-automation`. The database IDs are distinct. The D1 API's reported `num_tables` field was zero for both during this read, so table/data state has not been inferred from that metadata.
+- CI has been expanded in commit `56bedca684b3e61e044f0e9be9f773f53af967a3` to run the focused Follow Manager tests plus the frontend/IndexedDB regression suite and existing Worker OAuth, proxy, token-refresh, identity/session, operational logging, and security suites. Run **51476334247** was queued/in progress at the checkpoint update; its final result must be recorded before calling this expanded suite passed.

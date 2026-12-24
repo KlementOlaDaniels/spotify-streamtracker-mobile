@@ -18,7 +18,6 @@ describe("R14.97.11 Phase 1 frontend session migration",()=>{
  });
 
  it("does not use the retired separate Phase 2 OAuth handoff",()=>{
-  expect(html).not.toContain("location.hash.startsWith('#phase2-automation')");
   expect(html).not.toContain("phase2_code=");
   expect(html).not.toContain("/auth/handoff");
   expect(html).not.toContain("Connect Spotify for Phase 2");

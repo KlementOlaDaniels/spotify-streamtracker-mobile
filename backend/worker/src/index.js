@@ -135,6 +135,8 @@ async function audit(env, actor, action, target, outcome, details = {}) {
     ).run();
 }
 async function beginOAuth(request, env) {
+  let stage = "origin_validation";
+  try {
   // OAuth starts as a top-level navigation so the browser stores the
   // HttpOnly binding cookie in a first-party context. GET navigations do
   // not reliably include Origin, so validate the initiating page's Referer.
@@ -150,28 +152,34 @@ async function beginOAuth(request, env) {
   const allowedOAuthOrigin = !!initiatingOrigin && (env.ALLOWED_ORIGINS || "")
     .split(",").map(value => value.trim()).filter(Boolean).includes(initiatingOrigin);
   if (!allowedOAuthOrigin) return json({ error: "Origin is not allowed" }, 403);
+  stage = "configuration_validation";
   if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_REDIRECT_URI || !env.ALLOWED_ORIGINS) {
     return json({ error: "OAuth configuration is incomplete" }, 503);
   }
   // Fail before creating a transaction when token encryption is unavailable.
   // This is a configuration failure, not an unexpected server exception.
+  stage = "encryption_key_validation";
   try {
     await encryptionKey(env);
   } catch (_) {
     return json({ error: "OAuth encryption is not configured correctly" }, 503);
   }
 
+  stage = "pkce_and_nonce_generation";
   const state = randomToken(32);
   const verifier = randomToken(48);
   const browserBinding = randomToken(32);
+  stage = "pkce_challenge_digest";
   const challenge = b64url(new Uint8Array(
     await crypto.subtle.digest("SHA-256", encoder.encode(verifier))
   ));
   const transactionId = crypto.randomUUID();
   const now = Math.floor(Date.now() / 1000);
   const expiry = now + OAUTH_SECONDS;
+  stage = "verifier_encryption";
   const encrypted = await encrypt(env, verifier, `oauth:${transactionId}`);
 
+  stage = "oauth_transaction_insert";
   await env.DB.prepare(`INSERT INTO oauth_transactions
     (transaction_id,state_hash,browser_binding_hash,pkce_verifier_ciphertext,
      pkce_verifier_nonce,encryption_key_version,redirect_uri,expires_at,created_at)
@@ -188,6 +196,7 @@ async function beginOAuth(request, env) {
       now
     ).run();
 
+  stage = "authorization_url_construction";
   const authorizationUrl = new URL("https://accounts.spotify.com/authorize");
   authorizationUrl.search = new URLSearchParams({
     client_id: env.SPOTIFY_CLIENT_ID,
@@ -207,6 +216,7 @@ async function beginOAuth(request, env) {
 
   // Redirect in the same top-level navigation. This makes the binding
   // cookie first-party before Spotify redirects back to this API origin.
+  stage = "redirect_response_construction";
   return new Response(null, {
     status: 302,
     headers: {
@@ -215,6 +225,20 @@ async function beginOAuth(request, env) {
       "set-cookie": oauthBindingCookie(browserBinding)
     }
   });
+  } catch (error) {
+    const errorName = String(error?.name || "Error").replace(/[^a-zA-Z0-9_]/g, "").slice(0, 48) || "Error";
+    const errorMessage = String(error?.message || "No error message")
+      .replace(/https?:\/\/\S+/gi, "[url]")
+      .replace(/(token|secret|authorization|cookie|verifier|state|code)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+      .slice(0, 180);
+    operationalEvent("oauth_start_exception", {
+      stage,
+      error_name: errorName,
+      error_message: errorMessage
+    });
+    try { error.oauthStage = stage; } catch (_) {}
+    throw error;
+  }
 }
 function callbackError(message, status = 400) {
   return json({ error: message }, status, { "set-cookie": clearOAuthBindingCookie() });
@@ -269,16 +293,59 @@ async function callback(request, env) {
       code_verifier: verifier
     })
   });
-  const tokens = await tokenResponse.json();
+  const tokenResponseText = await tokenResponse.text();
+  let tokens;
+  try {
+    tokens = JSON.parse(tokenResponseText);
+  } catch (_) {
+    operationalEvent("oauth_provider_response_invalid_json", {
+      provider: "spotify_token",
+      stage: "token_exchange_response",
+      status: tokenResponse.status,
+      content_type: tokenResponse.headers.get("content-type") || "unknown",
+      response_excerpt: tokenResponseText.replace(/https?:\/\/\S+/gi, "[url]")
+        .replace(/(token|secret|authorization|cookie|verifier|state|code)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+        .replace(/\s+/g, " ").slice(0, 120)
+    });
+    return callbackError("Spotify token exchange returned an invalid response", 502);
+  }
   if (!tokenResponse.ok || !tokens.access_token || !tokens.refresh_token) {
+    operationalEvent("oauth_provider_response_rejected", {
+      provider: "spotify_token",
+      stage: "token_exchange_response",
+      status: tokenResponse.status,
+      has_access_token: !!tokens.access_token,
+      has_refresh_token: !!tokens.refresh_token
+    });
     return callbackError("Spotify token exchange failed", 502);
   }
 
   const meResponse = await fetch("https://api.spotify.com/v1/me", {
     headers: { Authorization: `Bearer ${tokens.access_token}` }
   });
-  const me = await meResponse.json();
+  const profileResponseText = await meResponse.text();
+  let me;
+  try {
+    me = JSON.parse(profileResponseText);
+  } catch (_) {
+    operationalEvent("oauth_provider_response_invalid_json", {
+      provider: "spotify_profile",
+      stage: "spotify_identity_response",
+      status: meResponse.status,
+      content_type: meResponse.headers.get("content-type") || "unknown",
+      response_excerpt: profileResponseText.replace(/https?:\/\/\S+/gi, "[url]")
+        .replace(/(token|secret|authorization|cookie|verifier|state|code)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]")
+        .replace(/\s+/g, " ").slice(0, 120)
+    });
+    return callbackError("Spotify identity verification returned an invalid response", 502);
+  }
   if (!meResponse.ok || !me.id) {
+    operationalEvent("oauth_provider_response_rejected", {
+      provider: "spotify_profile",
+      stage: "spotify_identity_response",
+      status: meResponse.status,
+      has_spotify_user_id: !!me.id
+    });
     return callbackError("Spotify identity verification failed", 502);
   }
 
@@ -317,7 +384,7 @@ async function callback(request, env) {
         encryption_key_version=excluded.encryption_key_version,
         scopes=excluded.scopes,
         access_expires_at=excluded.access_expires_at,
-        generation=spotify_connections.generation+1,
+        generation=spotify_connections.generation,
         disconnected_at=NULL,
         updated_at=excluded.updated_at`)
       .bind(
@@ -409,227 +476,4 @@ async function observedRefresh(env,p,connection,force=false){
  const startedAt=Date.now();
  try{
   const result=await refreshSpotifyConnection(env,p,connection,force);
-  const reasonCodes={refresh_busy:"lease_busy",reconnect:"invalid_grant",refresh_failed:"upstream_failure",refresh_race:"generation_race",configuration:"configuration_missing"};
-  operationalEvent("spotify_refresh",{
-   outcome:result.connection?"success":result.error==="refresh_busy"?"busy":"failure",
-   status:result.connection?200:result.status||502,
-   ...(result.error?{reason_code:reasonCodes[result.error]||"refresh_failed"}:{}),
-   duration_ms:Math.max(0,Date.now()-startedAt)
-  });
-  return result;
- }catch(_){
-  operationalEvent("spotify_refresh",{
-   outcome:"failure",
-   reason_code:"operation_failed",
-   duration_ms:Math.max(0,Date.now()-startedAt)
-  });
-  throw _;
- }
-}
-
-async function spotifyProxy(request,env,p,url){
- const raw=url.pathname.slice("/spotify/".length);
- if(!raw||raw.startsWith("/")||raw.includes("?")||raw.includes("#")||/%2f|%5c|%2e|%00/i.test(raw)||raw.includes("\\")||raw.includes("//"))return json({error:"Invalid Spotify resource path"},400,cors(request,env));
- let decoded;try{decoded=raw.split("/").map(decodeURIComponent).join("/")}catch(_){return json({error:"Invalid Spotify resource path"},400,cors(request,env))}
- if(decoded.split("/").some(x=>!x||x==="."||x==="..")||!spotifyRoute("/"+decoded,request.method))return json({error:"Spotify route or method is not allowed"},404,cors(request,env));
- if(request.headers.has("Authorization"))return json({error:"Caller Authorization headers are not accepted"},400,cors(request,env));
- if(["POST","PUT","DELETE"].includes(request.method)&&!allowedOrigin(request,env))return json({error:"Origin is not allowed"},403);
- let body;
- if(["POST","PUT","DELETE"].includes(request.method)){
-  if(Number(request.headers.get("Content-Length")||0)>SPOTIFY_BODY_LIMIT)return json({error:"Request body is too large"},413,cors(request,env));
-  if((request.headers.get("Content-Type")||"").split(";")[0].trim().toLowerCase()!=="application/json")return json({error:"Content-Type must be application/json"},415,cors(request,env));
-  body=await request.arrayBuffer();if(body.byteLength>SPOTIFY_BODY_LIMIT)return json({error:"Request body is too large"},413,cors(request,env));
-  try{if(body.byteLength)JSON.parse(new TextDecoder().decode(body))}catch(_){return json({error:"Request body must contain valid JSON"},400,cors(request,env))}
- }
- let connection=await loadConnection(env,p);if(!connection)return json({error:"Spotify connection requires reconnection"},401,cors(request,env));
- if(connection.access_expires_at<=Math.floor(Date.now()/1000)+REFRESH_SKEW_SECONDS){
-  const r=await observedRefresh(env,p,connection);
-  if(!r.connection){const h={...cors(request,env)};if(r.retryAfter)h["retry-after"]=r.retryAfter;return json({error:r.error==="reconnect"?"Spotify authorization expired; reconnect required":"Spotify token refresh unavailable"},r.status||502,h)}
-  connection=r.connection;
- }
- let token=await decryptToken(env,connection.access_token_ciphertext,connection.access_token_nonce,"spotify:"+p.spotifyUserId+":"+connection.connection_id+":access");
- const target=new URL("/v1/"+decoded,SPOTIFY_API_ORIGIN);target.search=url.search;
- const send=()=>fetch(target.toString(),{method:request.method,headers:{Authorization:"Bearer "+token,...(body?{"content-type":"application/json"}:{})},...(body?{body}:{})});
- let upstream=await send();
- if(upstream.status===401){
-  const current=await loadConnection(env,p);if(!current)return json({error:"Spotify connection requires reconnection"},401,cors(request,env));
-  // If a parallel request already replaced the access token, reuse that token.
-  // Otherwise force one refresh because Spotify rejected the token even if its
-  // recorded expiry is still in the future.
-  const tokenChanged=current.generation!==connection.generation||
-   current.access_token_ciphertext!==connection.access_token_ciphertext||
-   current.access_token_nonce!==connection.access_token_nonce;
-  let latest=current;
-  if(!tokenChanged){
-   const r=await observedRefresh(env,p,current,true);
-   if(!r.connection){const h={...cors(request,env)};if(r.retryAfter)h["retry-after"]=r.retryAfter;return json({error:"Spotify authorization expired; reconnect required"},r.status||401,h)}
-   latest=r.connection;
-  }
-  token=await decryptToken(env,latest.access_token_ciphertext,latest.access_token_nonce,"spotify:"+p.spotifyUserId+":"+latest.connection_id+":access");
-  upstream=await send();
- }
- const headers=new Headers({...cors(request,env),"cache-control":"no-store","x-content-type-options":"nosniff"});
- for(const name of ["content-type","retry-after"]){const v=upstream.headers.get(name);if(v)headers.set(name,v)}
- if([204,205,304].includes(upstream.status))return new Response(null,{status:upstream.status,headers});
- return new Response(await upstream.arrayBuffer(),{status:upstream.status,headers});
-}
-
-const OAUTH_TRANSACTION_RETENTION_SECONDS = 24 * 60 * 60;
-const OAUTH_TRANSACTION_CLEANUP_BATCH_SIZE = 500;
-
-async function cleanupOAuthTransactions(env, now = Math.floor(Date.now() / 1000)) {
-  const cutoff = now - OAUTH_TRANSACTION_RETENTION_SECONDS;
-  const result = await env.DB.prepare(`
-    DELETE FROM oauth_transactions
-    WHERE transaction_id IN (
-      SELECT transaction_id
-      FROM oauth_transactions
-      WHERE
-        (consumed_at IS NOT NULL AND consumed_at < ?)
-        OR
-        (consumed_at IS NULL AND expires_at < ?)
-      ORDER BY CASE
-        WHEN consumed_at IS NOT NULL THEN consumed_at
-        ELSE expires_at
-      END ASC
-      LIMIT ?
-    )
-  `).bind(cutoff, cutoff, OAUTH_TRANSACTION_CLEANUP_BATCH_SIZE).run();
-  return Number(result.meta?.changes || 0);
-}
-
-export default {
-  async scheduled(_controller, env, _ctx) {
-    const startedAt = Date.now();
-    try {
-      const deleted = await cleanupOAuthTransactions(env);
-      operationalEvent("scheduled_oauth_cleanup", {
-        outcome: "success",
-        count: Math.max(0, Math.min(OAUTH_TRANSACTION_CLEANUP_BATCH_SIZE, deleted)),
-        batch_limit_reached: deleted >= OAUTH_TRANSACTION_CLEANUP_BATCH_SIZE,
-        duration_ms: Math.max(0, Date.now() - startedAt)
-      });
-    } catch (_) {
-      operationalEvent("scheduled_oauth_cleanup", {
-        outcome: "failure",
-        reason_code: "cleanup_failed",
-        duration_ms: Math.max(0, Date.now() - startedAt)
-      });
-      throw _;
-    }
-  },
-
-  async fetch(request, env) {
-    const url = new URL(request.url);
-    const path = url.pathname;
-    const headers = cors(request, env);
-
-    if (request.method === "OPTIONS") {
-      if (!allowedOrigin(request, env)) return new Response(null, { status: 403 });
-      return new Response(null, {
-        status: 204,
-        headers: {
-          ...headers,
-          "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
-          "access-control-allow-headers": "content-type",
-          "access-control-max-age": "86400"
-        }
-      });
-    }
-
-    const requestId = crypto.randomUUID();
-    const observed = async (event, route, operation) => {
-      const startedAt = Date.now();
-      try {
-        const response = await operation();
-        operationalEvent(event, {
-          request_id: requestId,
-          route,
-          outcome: response.status < 400 ? "success" : response.status < 500 ? "denied" : "failure",
-          status: response.status,
-          duration_ms: Math.max(0, Date.now() - startedAt)
-        });
-        return response;
-      } catch (error) {
-        operationalEvent(event, {
-          request_id: requestId,
-          route,
-          outcome: "failure",
-          reason_code: "operation_failed",
-          duration_ms: Math.max(0, Date.now() - startedAt)
-        });
-        throw error;
-      }
-    };
-    try {
-      if (path === "/health" && request.method === "GET") {
-        return json({ ok: true, service: "streamtracker-phase1-api", phase: "1" }, 200, headers);
-      }
-      if (path === "/oauth/start" && request.method === "GET") {
-        return observed("oauth_start", path, () => beginOAuth(request, env));
-      }
-      if (path === "/oauth/callback" && request.method === "GET") {
-        return observed("oauth_callback", path, () => callback(request, env));
-      }
-      if (path === "/auth/me" && request.method === "GET") {
-        const p = await principal(request, env);
-        return p
-          ? json({
-              authenticated: true,
-              user: { spotifyUserId: p.spotifyUserId, displayName: p.displayName },
-              scopes: p.scopes.split(/\s+/).filter(Boolean),
-              role: p.isAdmin ? "main_admin" : "user"
-            }, 200, headers)
-          : json({ authenticated: false }, 401, headers);
-      }
-      if (path === "/auth/logout" && request.method === "POST") {
-        if (!allowedOrigin(request, env)) return json({ error: "Origin is not allowed" }, 403);
-        const p = await principal(request, env);
-        if (p) {
-          const now = Math.floor(Date.now() / 1000);
-          await env.DB.prepare(
-            "UPDATE sessions SET revoked_at=? WHERE session_id=? AND revoked_at IS NULL"
-          ).bind(now, p.sessionId).run();
-          await audit(env, p.userId, "logout", p.userId, "success");
-        }
-        return json({ ok: true }, 200, { ...headers, "set-cookie": clearCookie() });
-      }
-      if (path.startsWith("/spotify/")) {
-        return observed("spotify_proxy", "/spotify/*", async () => {
-          const p = await principal(request, env);
-          if (!p) return json({ error: "Authentication required" }, 401, headers);
-          return spotifyProxy(request, env, p, url);
-        });
-      }
-      if (path === "/admin/status" && request.method === "GET") {
-        const p = await principal(request, env);
-        if (!p) return json({ error: "Authentication required" }, 401, headers);
-        if (!p.isAdmin) {
-          await audit(env, p.userId, "admin_status", null, "denied");
-          return json({ error: "Forbidden" }, 403, headers);
-        }
-        return json({ authorized: true, role: "main_admin" }, 200, headers);
-      }
-      return json({ error: "Not found" }, 404, headers);
-    } catch (_) {
-      const route = path === "/oauth/start" || path === "/oauth/callback" ||
-        path === "/auth/me" || path === "/auth/logout" ||
-        path === "/admin/status" || path === "/health" ? path :
-        path.startsWith("/spotify/") ? "/spotify/*" : "other";
-      operationalEvent("worker_error", {
-        request_id: requestId,
-        route,
-        outcome: "failure",
-        status: 500,
-        reason_code: "unhandled_worker_error"
-      });
-      const failureHeaders = path === "/oauth/callback"
-        ? { ...headers, "set-cookie": clearOAuthBindingCookie() }
-        : headers;
-      return json({
-        error: "Internal server error",
-        requestId
-      }, 500, failureHeaders);
-    }
-  }
-};
+  const reasonCodes={refresh_busy:"lease_busy",reconnect:"invalid_grant",refresh_failed:"upstream_failure",refresh_race:"generation_race",configura --- TRUNCATED --- 34,480 chars

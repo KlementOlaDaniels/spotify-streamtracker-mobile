@@ -6,61 +6,98 @@
 - Production URL: https://klementoladaniels.com
 - Accepted frontend: R14.97.11
 - Accepted Git commit: 3f31894d011e59a63617b7aee37bbf4036988bf9
-- Protected release branch: phase1-r14-97-11-production-release
-- Recovery branch: backup/phase1-r14-97-11-last-known-working-2026-12-24
+- Protected release branch: `phase1-r14-97-11-production-release`
+- Recovery branch: `backup/phase1-r14-97-11-last-known-working-2026-12-24`
 
-The user reconfirmed the production page visually on 2026-12-24. It showed the Spotify account connected, Refresh stats, Curators Playlists, Songs, Playlists, Stats & Technical, Help & Support, Recently Played Playlists, and Library Playlists. This is the last-known-working Phase 1 baseline.
+The user reconfirmed the production page visually on 2026-12-24. It showed the Spotify account connected, Refresh stats, Curators Playlists, Songs, Playlists, Stats & Technical, Help & Support, Recently Played Playlists, and Library Playlists. This remains the last-known-working Phase 1 baseline.
 
-## Phase 2 development line
+## Phase 2 development and recovery branches
 
-- Development branch: phase2-development-from-phase1-r14-97-11-2026-12-24
-- Phase 2 foundation branch: phase2-automation-button
-- Phase 1 merge-base: 3f31894d011e59a63617b7aee37bbf4036988bf9
-- Pre-feature backup: backup/phase2-start-before-follow-manager-2026-12-24
+- Current unified-auth development branch: `phase2-unified-spotify-session-20261224`
+- Previous Phase 2 UI checkpoint: `phase2-theme-lite-black-bold-20261224`
+- Pre-unification recovery branch: `backup/phase2-before-unified-spotify-session-2026-12-24`
+- Earlier Phase 2 foundation branch: `phase2-development-from-phase1-r14-97-11-2026-12-24`
+- Phase 1 merge-base: `3f31894d011e59a63617b7aee37bbf4036988bf9`
 
-The Phase 2 development branch is a descendant of the exact Phase 1 release commit. It carries the separate Phase 2 OAuth/session foundation and the Automation workspace. Phase 1 remains the common ancestor and must not be edited or deployed as part of Phase 2 development.
+The current development branch is 57 commits ahead of, and zero commits behind, the protected Phase 1 release branch. Its merge base is exactly the protected Phase 1 commit above. The pre-unification UI branch is preserved unchanged as a recovery point.
 
-## Development safeguards
+## Non-negotiable development safeguards
 
-1. Keep Phase 1 production frontend, Worker, D1 data, and Spotify sessions unchanged.
-2. Keep Phase 2 OAuth, sessions, encrypted tokens, and D1 data isolated from Phase 1.
-3. Back up the Phase 2 development branch before significant changes.
-4. Do not repeat multi-account Phase 1 tests for Phase 2 changes.
-5. Verify new Phase 2 functionality with targeted code tests and one narrowly scoped user check only when necessary.
-6. Do not deploy Phase 2 to the production domain until the feature is implemented, reviewed, and acceptance-ready.
-7. Keep destructive or bulk actions disabled until explicit confirmation, limits, audit logging, and rollback behavior exist.
+1. Keep the Phase 1 production frontend, Worker, D1 data, and Spotify sessions unchanged.
+2. Do not merge or deploy Phase 2 to the production domain until implementation, review, and acceptance are complete.
+3. Keep a recoverable branch before significant changes.
+4. Do not repeat multi-account Phase 1 acceptance tests for unrelated Phase 2 changes.
+5. Verify new Phase 2 functionality with targeted code tests and only a narrowly scoped user check when necessary.
+6. Keep destructive or bulk actions disabled until explicit confirmation, limits, audit logging, and rollback behavior exist.
 
-## Phase 2 implementation sequence
+## Unified Spotify connection — current architecture decision
 
-### Initial module: Follow Manager
+The application must have exactly one user-facing Spotify connection flow:
 
-- Use the dedicated Phase 2 Spotify authorization only.
+- The Dashboard's existing **Connect Spotify** button is the only connection entry point.
+- Phase 1 and Phase 2 features use the same cookie-backed authenticated session.
+- Phase 2 must call the existing API origin, `https://api.klementoladaniels.com`, through the existing authenticated Spotify proxy.
+- No separate Phase 2 OAuth start, callback, handoff code, bearer session token, or connection card may be used by the frontend.
+- The obsolete `sst_phase2_session` browser session is cleared on startup and is never read or written again.
+- Existing connected users who lack Follow Manager permissions see **Update Spotify permissions** on the same Dashboard button. Selecting it runs the existing OAuth flow with the additional scopes; it does not create another connector.
+
+Follow Manager adds `user-follow-read` and `user-follow-modify` to the existing dashboard OAuth scope request. The shared Worker checks the stored granted scopes for each Follow Manager operation.
+
+The old `backend/phase2-worker/src/index.js` source is retained only as a historical recovery artifact for now. The frontend no longer calls its origin or uses its session model. Do not deploy or reconnect it. Decommissioning any previously deployed legacy Worker must be handled separately after checking its actual Cloudflare configuration and traffic; no live Worker was deleted or changed during this source migration.
+
+## Initial Phase 2 module: Follow Manager
+
 - Search Spotify artists.
 - List followed artists with cursor pagination.
 - Follow and unfollow artists through Spotify's supported API.
-- Limit a single follow/unfollow request to at most 50 validated artist IDs.
-- Restrict the proxy to artist search and artist-follow routes for this module.
-- Do not use Phase 1 tokens or mutate Phase 1 session state.
+- Restrict one follow/unfollow mutation to at most 50 validated artist IDs.
+- Permit only artist search and artist-follow routes for this module.
+- Validate query parameters and reject malformed or unexpected values.
+- Enforce `user-follow-read` for reads and `user-follow-modify` for follow/unfollow.
+- Keep follow operations bodyless and use the existing server-side token refresh and encrypted token storage.
+- Load followed artists when the user opens the Automation tab, rather than issuing an unnecessary request during unrelated dashboard startup.
 
-### Subsequent modules
+## Appearance settings retained
+
+- The theme selector remains inside Settings.
+- Available choices: **System Follow**, **Dark**, and **Lite**.
+- Lite keeps the high-contrast black, bold text improvements.
+- The unification branch is based on the latest theme/readability checkpoint, not the older page with the selector above the dashboard.
+
+## Current implementation checkpoint
+
+The unified-auth source change:
+- Removes the separate Phase 2 connection card and all separate Phase 2 OAuth/session handoff references from the frontend.
+- Routes Follow Manager requests through the existing dashboard-authenticated API.
+- Adds the two Follow Manager scopes to the existing OAuth authorization request.
+- Adds shared-Worker route, query, and per-operation scope checks for artist search and followed-artist read/write operations.
+- Clears the retired Phase 2 session token from browser session storage.
+- Loads Follow Manager when the Automation tab is opened.
+- Updates frontend and Worker tests to assert the single-connection architecture and route restrictions.
+- Preserves the Appearance settings and Lite contrast changes.
+
+### Validation performed on this checkpoint
+
+- All three inline frontend scripts parsed successfully.
+- The complete Worker source parsed successfully.
+- Both updated test files parsed successfully.
+- Targeted helper checks passed for artist search, followed-artist reads, follow mutations, malformed ID rejection, and missing-scope rejection.
+- Static checks confirmed the frontend contains no separate Phase 2 API origin, connector button, or legacy Phase 2 session reads/writes; the old session is explicitly cleared.
+- The full Node test suite / hosted GitHub Actions run has not yet been completed for this exact unified-auth commit. Do not describe the checkpoint as fully integration-tested.
+- No Cloudflare Worker deployment, GitHub Pages production publication, D1 migration/write, credential change, or live Spotify account/session mutation was performed.
+
+### Review checkpoint
+
+- Draft validation PR: https://github.com/KlementOlaDaniels/spotify-streamtracker-mobile/pull/19
+- Current development commit: `43b9dc03b115f7e823958a64f3794048608ee9d8`
+- Protected Phase 1 base: `3f31894d011e59a63617b7aee37bbf4036988bf9`
+- PR #19 is draft-only and must not be merged or deployed to production without explicit acceptance.
+
+## Subsequent modules
 
 1. Library Manager — review and manage saved tracks and followed artists/playlists with explicit user actions.
 2. Playlist Organizer — inspect playlist contents, identify duplicates, and provide a review-before-change workflow.
 3. Task Scheduler — user-configured routines, visible schedules, pause/resume, run history, and guarded execution.
 4. Offline Assistant — preparation/checklists only; Spotify's own app remains responsible for downloads.
 
-Any further module must have its own scoped API allowlist, permission checks, audit events, rate-limit handling, and targeted tests before activation.
-
-## Current implementation note
-
-The first Follow Manager slice adds:
-- A dedicated artist search and followed-artists UI in the Phase 2 Automation workspace.
-- A narrow authenticated proxy allowlist for GET /search, GET /me/following, and PUT/DELETE /me/following.
-- Query validation for artist-only search and follow operations, with 1–50 validated Spotify artist IDs per mutation.
-- Server-side enforcement of `user-follow-read` and `user-follow-modify` scopes.
-- Audit events for follow/unfollow attempts without storing artist IDs in audit details.
-- Unit tests for route, query, and scope allowlists, plus a dedicated GitHub Actions test workflow.
-
-The Phase 2 Worker source change is committed separately from the frontend. The Phase 2 Worker allowlist was updated to include the production website origin; its encryption secret binding was preserved. The new Worker source and frontend branch have not been deployed to the production website or Phase 2 Worker.
-
-The dedicated Node.js test workflow completed successfully on 2026-12-24 (GitHub Actions run 51468834323). It verifies the Phase 2 Worker module parses, the frontend application script parses, Follow Manager UI/session wiring is present, the route allowlist is narrow, artist-only query validation and mutation limits are enforced, and the required follow scopes are checked.
+Each module must use the same Dashboard Spotify connection and existing backend session. Add only the specific scopes and narrowly allowlisted endpoints that module requires. No module may introduce a second Spotify connector.

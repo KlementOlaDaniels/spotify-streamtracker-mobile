@@ -9,21 +9,19 @@ describe("R14.97.11 Phase 1 frontend session migration",()=>{
   expect(appScript).toBeTruthy();
   expect(html).not.toContain("streamtracker-phase2-api");
   expect(html).not.toContain("Connect Spotify for Phase 2");
-  expect(html).not.toContain("sst_phase2_session");
+  expect(html).toContain("sessionStorage.removeItem('sst_phase2_session')");
+  expect(html).not.toContain("sessionStorage.getItem('sst_phase2_session')");
+  expect(html).not.toContain("sessionStorage.setItem('sst_phase2_session'");
   expect(appScript).toContain("API_ORIGIN+'/auth/me'");
   expect(appScript).toContain("credentials:'include'");
   expect(appScript).toContain("hasFollowManagerScopes()");
  });
 
- it("preserves the Phase 2 OAuth handoff fragment until the one-time code is redeemed",()=>{
-  const initializer=appScript.indexOf("const preservePhase2Return=location.hash.startsWith('#phase2-automation')");
-  const handoff=appScript.indexOf("const phase2Return=location.hash.startsWith('#phase2-automation')");
-  expect(initializer).toBeGreaterThanOrEqual(0);
-  expect(handoff).toBeGreaterThan(initializer);
-  const boot=appScript.slice(initializer,handoff);
-  expect(boot).toContain("const initialAppHash=preservePhase2Return?location.hash:'#sst-app'");
-  expect(boot).toContain("},'',initialAppHash)");
-  expect(appScript).toContain("location.hash.match(/[&?]phase2_code=([A-Za-z0-9_-]+)/)");
+ it("does not use the retired separate Phase 2 OAuth handoff",()=>{
+  expect(html).not.toContain("location.hash.startsWith('#phase2-automation')");
+  expect(html).not.toContain("phase2_code=");
+  expect(html).not.toContain("/auth/handoff");
+  expect(html).not.toContain("Connect Spotify for Phase 2");
  });
 
  it("parses the complete application script",()=>{expect(appScript).toBeTruthy();expect(()=>new Script(appScript)).not.toThrow()});

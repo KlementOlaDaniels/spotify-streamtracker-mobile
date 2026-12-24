@@ -42,6 +42,8 @@ jobs:
         working-directory: backend/worker
         run: npm install --no-audit --no-fund --package-lock=false --legacy-peer-deps
 
+      - name: Supply current frontend source to legacy archive behaviour harness
+        run: cp index.html Spotify_StreamTracker_R14.97.09_Frontend_Session_Migration_candidate.html
       - name: Run frontend and IndexedDB behavioural regression tests
         working-directory: backend/worker
         run: npx vitest run --config vitest.frontend.config.mjs --reporter=verbose

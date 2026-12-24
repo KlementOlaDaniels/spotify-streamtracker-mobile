@@ -5,7 +5,11 @@ const vm = require('node:vm');
 const path = require('node:path');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-const controller = html.match(/<script id="sst-theme-controller">([\\s\\S]*?)<\\/script>/);
+const controllerStart = html.indexOf('<script id="sst-theme-controller">');
+const controllerBodyStart = html.indexOf('>', controllerStart) + 1;
+const controllerBodyEnd = html.indexOf('</script>', controllerBodyStart);
+const controller = controllerStart >= 0 && controllerBodyEnd > controllerBodyStart
+  ? [null, html.slice(controllerBodyStart, controllerBodyEnd)] : null;
 assert.ok(controller, 'theme controller is present');
 const source = controller[1];
 
@@ -41,9 +45,9 @@ function harness({ saved = null, dark = false } = {}) {
 
 test('appearance control offers System follow, Dark and Lite', () => {
   assert.match(html, /<select id="themeSelect"/);
-  assert.match(html, /<option value="system">System follow<\\/option>/);
-  assert.match(html, /<option value="dark">Dark<\\/option>/);
-  assert.match(html, /<option value="light">Lite<\\/option>/);
+  assert.ok(html.includes('<option value="system">System follow</option>'));
+  assert.ok(html.includes('<option value="dark">Dark</option>'));
+  assert.ok(html.includes('<option value="light">Lite</option>'));
 });
 
 test('System follow is the first-visit default and follows OS preference', () => {

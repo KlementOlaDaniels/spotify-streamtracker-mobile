@@ -670,6 +670,21 @@ header{margin:0 0 7px!important;padding:2px 0!important}
 .theme-control select{min-width:150px;border:1px solid var(--line);border-radius:9px;padding:8px 30px 8px 10px;background:var(--panel2);color:var(--text);font:inherit;font-size:13px}
 @media(max-width:420px){.theme-control{width:100%;justify-content:space-between}.theme-control select{min-width:0;flex:1;max-width:190px}}
 
+
+/* Light palette coverage for secondary tools and compact navigation */
+:root[data-theme="light"] .micro-dashboard{background:#fff!important;border-color:var(--line)}
+:root[data-theme="light"] .micro-dashboard button,
+:root[data-theme="light"] .micro-dashboard .micro-group button{background:#f0f5f1!important;color:#26372c!important;border-color:#d5e0d8!important}
+:root[data-theme="light"] .micro-dashboard button.active{background:#e1f2e6!important;color:#145d31!important}
+:root[data-theme="light"] .capture-action,:root[data-theme="light"] .main-playlists .main-playlist-load-more,
+:root[data-theme="light"] .playlist-history-actions .main-playlist-launch,
+:root[data-theme="light"] .recent-song-actions .main-playlist-launch{background:#eaf4ed!important;color:#195d35!important;border-color:#c9ddcf!important}
+:root[data-theme="light"] body.diagnostics-view #results>.settings,
+:root[data-theme="light"] body.diagnostics-view #historyPanel,
+:root[data-theme="light"] body.diagnostics-view #localDataPanel,
+:root[data-theme="light"] body.diagnostics-view #spotifyConnectionSettingsPanel{background:#fff!important;border-color:var(--line)}
+:root[data-theme="light"] .field input{background:#fff!important}
+
 </style>
 </head>
 <body>

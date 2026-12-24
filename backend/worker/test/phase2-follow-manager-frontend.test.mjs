@@ -21,6 +21,10 @@ test("Follow Manager uses the single dashboard Spotify connection", () => {
   assert.match(html, /id="phase2FollowHeading"/);
   assert.match(html, /id="phase2ArtistQuery"/);
   assert.match(html, /id="phase2LoadFollowedBtn"/);
+  assert.match(html, /id="appearancePanel"/);
+  assert.match(html, /option value="system">System Follow/);
+  assert.match(html, /option value="dark">Dark/);
+  assert.match(html, /option value="light">Lite/);
   assert.match(appScript, /fetch\(API_ORIGIN\+path,\{method,credentials:'include'/);
   assert.match(appScript, /hasFollowManagerScopes\(\)/);
   assert.match(appScript, /data-phase2-follow/);

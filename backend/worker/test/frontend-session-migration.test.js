@@ -3,8 +3,26 @@ import { Script } from "node:vm";
 import { describe, expect, it } from "vitest";
 const html=readFileSync("../../index.html","utf8");
 const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
-const appScript=scripts.at(-1);
+const appScript=scripts.find(x=>x.includes("async function backendSession()"));
 describe("R14.97.11 Phase 1 frontend session migration",()=>{
+ it("keeps Phase 2 on the single Dashboard Spotify connection",()=>{
+  expect(appScript).toBeTruthy();
+  expect(html).not.toContain("streamtracker-phase2-api");
+  expect(html).not.toContain("Connect Spotify for Phase 2");
+  expect(html).toContain("sessionStorage.removeItem('sst_phase2_session')");
+  expect(html).not.toContain("sessionStorage.getItem('sst_phase2_session')");
+  expect(html).not.toContain("sessionStorage.setItem('sst_phase2_session'");
+  expect(appScript).toContain("API_ORIGIN+'/auth/me'");
+  expect(appScript).toContain("credentials:'include'");
+  expect(appScript).toContain("hasFollowManagerScopes()");
+ });
+
+ it("does not use the retired separate Phase 2 OAuth handoff",()=>{
+  expect(html).not.toContain("phase2_code=");
+  expect(html).not.toContain("/auth/handoff");
+  expect(html).not.toContain("Connect Spotify for Phase 2");
+ });
+
  it("parses the complete application script",()=>{expect(appScript).toBeTruthy();expect(()=>new Script(appScript)).not.toThrow()});
  it("wires Connect Spotify to a top-level backend OAuth navigation",()=>{
   expect(html).toContain("$('connectBtn').onclick=connect");

@@ -200,6 +200,7 @@ async function beginOAuth(request, env) {
       "user-read-private", "user-read-email", "user-top-read",
       "user-read-recently-played", "user-read-currently-playing",
       "playlist-read-private", "playlist-modify-public", "playlist-modify-private",
+      "user-follow-read", "user-follow-modify",
       ...(String(env.SPOTIFY_SCOPES || "").split(/\s+/).filter(Boolean)
         .filter(scope => /^[a-z0-9:-]+$/i.test(scope)))
     ])].join(" ")
@@ -353,11 +354,41 @@ async function callback(request, env) {
 // R14.97.08 authenticated Spotify proxy and server-side token lifecycle.
 const SPOTIFY_API_ORIGIN="https://api.spotify.com", SPOTIFY_BODY_LIMIT=1048576;
 const REFRESH_SKEW_SECONDS=120, REFRESH_LEASE_SECONDS=20;
-function spotifyRoute(pathname,method){
+export function spotifyRoute(pathname,method){
  if(pathname.includes("%")||pathname.includes("\\")||pathname.includes("//")||pathname.split("/").slice(1).some(x=>x==="."||x===".."||!x))return false;
  const p=pathname.replace(/\/+$/,"")||"/";
- if(method==="GET")return p==="/me"||p==="/me/top/tracks"||p==="/me/top/artists"||p==="/me/player/currently-playing"||p==="/me/player/recently-played"||p==="/me/playlists"||/^\/playlists\/[A-Za-z0-9]+$/.test(p)||/^\/playlists\/[A-Za-z0-9]+\/items$/.test(p);
+ if(method==="GET")return p==="/me"||p==="/me/top/tracks"||p==="/me/top/artists"||p==="/me/player/currently-playing"||p==="/me/player/recently-played"||p==="/me/playlists"||p==="/search"||p==="/me/following"||/^\/playlists\/[A-Za-z0-9]+$/.test(p)||/^\/playlists\/[A-Za-z0-9]+\/items$/.test(p);
+ if(p==="/me/following")return ["PUT","DELETE"].includes(method);
  return /^\/playlists\/[A-Za-z0-9]+\/items$/.test(p)&&["POST","PUT","DELETE"].includes(method);
+}
+export function spotifyQueryAllowed(pathname,method,params){
+ const p=pathname.replace(/\/+$/,"")||"/",keys=[...params.keys()];
+ if(p==="/me/following"){
+  if(params.get("type")!=="artist")return false;
+  if(method==="GET"){
+   const limit=params.get("limit"),after=params.get("after");
+   if(limit!==null&&(!/^\d+$/.test(limit)||Number(limit)<1||Number(limit)>50))return false;
+   if(after!==null&&(after.length>128||!/^[A-Za-z0-9]+$/.test(after)))return false;
+   return keys.every(k=>["type","limit","after"].includes(k));
+  }
+  const ids=(params.get("ids")||"").split(",");
+  return keys.length===2&&keys.includes("type")&&keys.includes("ids")&&ids.length>=1&&ids.length<=50&&ids.every(id=>/^[A-Za-z0-9]{22}$/.test(id));
+ }
+ if(p==="/search"){
+  if(method!=="GET"||params.get("type")!=="artist")return false;
+  const q=params.get("q")||"",limit=params.get("limit"),offset=params.get("offset");
+  if(!q.trim()||q.length>200)return false;
+  if(limit!==null&&(!/^\d+$/.test(limit)||Number(limit)<1||Number(limit)>20))return false;
+  if(offset!==null&&(!/^\d+$/.test(offset)||Number(offset)>1000))return false;
+  return keys.every(k=>["q","type","limit","offset"].includes(k));
+ }
+ return true;
+}
+export function spotifyScopeAllowed(pathname,method,scopes){
+ const p=pathname.replace(/\/+$/,"")||"/";
+ const required=p==="/me/following"?(method==="GET"?"user-follow-read":["PUT","DELETE"].includes(method)?"user-follow-modify":null):null;
+ if(!required)return true;
+ return String(scopes||"").split(/\s+/).filter(Boolean).includes(required);
 }
 async function decryptToken(env,ciphertext,nonce,aad){
  const key=await encryptionKey(env);
@@ -432,14 +463,22 @@ async function spotifyProxy(request,env,p,url){
  if(!raw||raw.startsWith("/")||raw.includes("?")||raw.includes("#")||/%2f|%5c|%2e|%00/i.test(raw)||raw.includes("\\")||raw.includes("//"))return json({error:"Invalid Spotify resource path"},400,cors(request,env));
  let decoded;try{decoded=raw.split("/").map(decodeURIComponent).join("/")}catch(_){return json({error:"Invalid Spotify resource path"},400,cors(request,env))}
  if(decoded.split("/").some(x=>!x||x==="."||x==="..")||!spotifyRoute("/"+decoded,request.method))return json({error:"Spotify route or method is not allowed"},404,cors(request,env));
+ if(!spotifyQueryAllowed("/"+decoded,request.method,url.searchParams))return json({error:"Spotify query is not allowed"},400,cors(request,env));
  if(request.headers.has("Authorization"))return json({error:"Caller Authorization headers are not accepted"},400,cors(request,env));
  if(["POST","PUT","DELETE"].includes(request.method)&&!allowedOrigin(request,env))return json({error:"Origin is not allowed"},403);
  let body;
- if(["POST","PUT","DELETE"].includes(request.method)){
+ const bodylessFollowChange=decoded==="/me/following"&&["PUT","DELETE"].includes(request.method);
+ if(["POST","PUT","DELETE"].includes(request.method)&&!bodylessFollowChange){
   if(Number(request.headers.get("Content-Length")||0)>SPOTIFY_BODY_LIMIT)return json({error:"Request body is too large"},413,cors(request,env));
   if((request.headers.get("Content-Type")||"").split(";")[0].trim().toLowerCase()!=="application/json")return json({error:"Content-Type must be application/json"},415,cors(request,env));
   body=await request.arrayBuffer();if(body.byteLength>SPOTIFY_BODY_LIMIT)return json({error:"Request body is too large"},413,cors(request,env));
   try{if(body.byteLength)JSON.parse(new TextDecoder().decode(body))}catch(_){return json({error:"Request body must contain valid JSON"},400,cors(request,env))}
+ }else if(bodylessFollowChange&&Number(request.headers.get("Content-Length")||0)>0){
+  return json({error:"Follow-management requests must not include a body"},400,cors(request,env));
+ }
+ if(!spotifyScopeAllowed("/"+decoded,request.method,p.scopes)){
+  const required=request.method==="GET"?"user-follow-read":"user-follow-modify";
+  return json({error:"Spotify permission is missing: "+required+". Use the dashboard Spotify button to update permissions."},403,cors(request,env));
  }
  let connection=await loadConnection(env,p);if(!connection)return json({error:"Spotify connection requires reconnection"},401,cors(request,env));
  if(connection.access_expires_at<=Math.floor(Date.now()/1000)+REFRESH_SKEW_SECONDS){

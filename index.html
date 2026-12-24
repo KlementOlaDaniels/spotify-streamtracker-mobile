@@ -169,7 +169,38 @@ body.songs-view #otherStatsAnalytics{display:none!important}
 .playlist-media-tools .capture-action{min-height:58px;font-size:10px}
 @media(max-width:380px){.playlist-media-tools{gap:4px;padding:6px}.playlist-media-tools .capture-action{min-height:54px;font-size:9px}}
 /* R14.96.15 Main Playlists library foundation */
-.main-playlists{display:grid;gap:12px}.main-playlist-sort-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 2px}.main-playlist-sort-row label{font-size:12px;color:var(--muted);font-weight:700}.main-playlist-sort-row select{max-width:62%;min-width:150px;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);font:inherit;font-size:13px}\n.main-playlist-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;border-bottom:1px solid var(--line);padding-bottom:8px}.main-playlist-tabs button{min-width:0;padding:9px 6px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);font-size:11px;font-weight:700}.main-playlist-tabs button[aria-selected=true]{background:var(--green);border-color:var(--green);color:#fff}.main-playlist-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.main-playlist-refresh-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}.main-playlist-refresh-actions .btn{width:100%;min-width:0;white-space:normal}.main-playlist-toolbar input{flex:1;min-width:170px}.main-playlist-grid{display:flex;flex-direction:column;gap:0}.main-playlist-card{display:flex;flex-direction:row;gap:9px;align-items:center;padding:7px 2px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;min-width:0;overflow:hidden}.main-playlist-card img,.main-playlist-card>.cover{display:block;width:42px;height:42px;aspect-ratio:1/1;object-fit:cover;border-radius:6px;flex:none}.main-playlist-card .meta{min-width:0;flex:1}.main-playlist-card .meta strong,.main-playlist-card .meta small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.main-playlist-card .meta strong{font-size:12px;line-height:1.2}.main-playlist-card .meta small{color:var(--muted);margin-top:3px;font-size:10px;line-height:1.2}.main-playlist-card .meta .btn{width:auto;flex:none;margin:0;padding:6px 8px;font-size:10px;white-space:nowrap}.main-playlist-card .btn{width:auto;flex:none;margin:0;padding:6px 8px;font-size:10px;white-space:nowrap}.main-playlist-launch{color:var(--green2)!important;border-color:var(--green)!important;text-decoration:none}.main-playlist-pin{border:1px solid var(--line);background:var(--panel2);color:var(--muted);border-radius:8px;padding:6px 7px;font-size:10px;white-space:nowrap}.main-playlist-pin[aria-pressed="true"]{color:var(--green2);border-color:var(--green)}.main-playlist-track{display:flex;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line)}.main-playlist-track img{width:44px;height:44px;object-fit:cover;border-radius:7px}.main-playlist-track .meta{min-width:0;flex:1}.main-playlist-track .meta strong,.main-playlist-track .meta small{display:block;overflow-wrap:anywhere}.main-playlist-track .meta small{color:var(--muted)}.main-playlist-status{padding:10px;border:1px solid var(--line);border-radius:10px;color:var(--muted)}
+.main-playlists{display:grid;gap:12px}.main-playlist-sort-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 2px}.main-playlist-sort-row label{font-size:12px;color:var(--muted);font-weight:700}.main-playlist-sort-row select{max-width:62%;min-width:150px;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);font:inherit;font-size:13px}\n
+.automation-dashboard{margin-top:14px}
+.p2-follow-manager{margin:18px 0;padding:15px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.025)}
+.p2-follow-manager h4{margin:0 0 7px}
+.p2-follow-search{display:flex;gap:8px;align-items:center;margin:12px 0}
+.p2-follow-search input{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text);font:inherit}
+.p2-artist-list{display:grid;gap:8px;margin-top:10px}
+.p2-artist-row{display:flex;align-items:center;gap:10px;padding:9px;border:1px solid var(--line);border-radius:11px;background:var(--panel)}
+.p2-artist-row img{width:42px;height:42px;object-fit:cover;border-radius:8px}
+.p2-artist-row .meta{flex:1;min-width:0}
+.p2-artist-row .meta strong,.p2-artist-row .meta small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p2-artist-row .meta small{color:var(--muted);font-size:12px}
+.p2-artist-row button{flex:0 0 auto}
+.p2-follow-status{min-height:24px;margin-top:10px;color:var(--muted);font-size:13px}
+.automation-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.automation-heading h3{margin:0 0 6px}
+.automation-status{font-size:11px;letter-spacing:.12em;font-weight:800;color:#8ceac1;border:1px solid #287b5d;border-radius:999px;padding:6px 10px}
+.automation-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:18px 0 22px}
+.automation-metric{display:flex;flex-direction:column;gap:5px;padding:13px 10px;border:1px solid var(--border,#34423b);border-radius:13px;background:rgba(255,255,255,.025)}
+.automation-metric strong{font-size:23px;color:#a5f3cb}
+.automation-metric span{font-size:12px;color:var(--muted,#aab4ad)}
+.automation-dashboard h4{margin:0 0 12px}
+.automation-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.automation-tool{display:flex;gap:11px;align-items:flex-start;padding:13px;border:1px solid var(--border,#34423b);border-radius:14px;background:rgba(255,255,255,.02);min-width:0}
+.automation-tool-icon{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:10px;background:rgba(45,205,135,.12);color:#8ceac1;font-size:20px}
+.automation-tool strong{display:block;margin:1px 0 5px}
+.automation-tool p{font-size:12px;line-height:1.45;margin:0 0 7px;color:var(--muted,#aab4ad)}
+.automation-tool small{font-size:10px;color:#8ceac1}
+.automation-empty{margin-top:16px;padding:15px;border:1px dashed var(--border,#34423b);border-radius:13px}
+.automation-empty p{font-size:12px;margin:6px 0 0}
+@media(max-width:480px){.automation-tools{grid-template-columns:1fr}.automation-metric{padding:11px 8px}.automation-metric strong{font-size:20px}}
+.main-playlist-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;border-bottom:1px solid var(--line);padding-bottom:8px}.main-playlist-tabs button{min-width:0;padding:9px 6px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);font-size:11px;font-weight:700}.main-playlist-tabs button[aria-selected=true]{background:var(--green);border-color:var(--green);color:#fff}.main-playlist-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.main-playlist-refresh-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}.main-playlist-refresh-actions .btn{width:100%;min-width:0;white-space:normal}.main-playlist-toolbar input{flex:1;min-width:170px}.main-playlist-grid{display:flex;flex-direction:column;gap:0}.main-playlist-card{display:flex;flex-direction:row;gap:9px;align-items:center;padding:7px 2px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;min-width:0;overflow:hidden}.main-playlist-card img,.main-playlist-card>.cover{display:block;width:42px;height:42px;aspect-ratio:1/1;object-fit:cover;border-radius:6px;flex:none}.main-playlist-card .meta{min-width:0;flex:1}.main-playlist-card .meta strong,.main-playlist-card .meta small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.main-playlist-card .meta strong{font-size:12px;line-height:1.2}.main-playlist-card .meta small{color:var(--muted);margin-top:3px;font-size:10px;line-height:1.2}.main-playlist-card .meta .btn{width:auto;flex:none;margin:0;padding:6px 8px;font-size:10px;white-space:nowrap}.main-playlist-card .btn{width:auto;flex:none;margin:0;padding:6px 8px;font-size:10px;white-space:nowrap}.main-playlist-launch{color:var(--green2)!important;border-color:var(--green)!important;text-decoration:none}.main-playlist-pin{border:1px solid var(--line);background:var(--panel2);color:var(--muted);border-radius:8px;padding:6px 7px;font-size:10px;white-space:nowrap}.main-playlist-pin[aria-pressed="true"]{color:var(--green2);border-color:var(--green)}.main-playlist-track{display:flex;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line)}.main-playlist-track img{width:44px;height:44px;object-fit:cover;border-radius:7px}.main-playlist-track .meta{min-width:0;flex:1}.main-playlist-track .meta strong,.main-playlist-track .meta small{display:block;overflow-wrap:anywhere}.main-playlist-track .meta small{color:var(--muted)}.main-playlist-status{padding:10px;border:1px solid var(--line);border-radius:10px;color:var(--muted)}
 @media(max-width:520px){.main-playlist-card{padding:6px 1px;gap:7px}.main-playlist-card img,.main-playlist-card>.cover{width:38px;height:38px}.main-playlist-card .meta strong{font-size:11px}.main-playlist-card .meta small{font-size:9px}.main-playlist-card .meta .btn{font-size:9px;padding:5px 6px}.main-playlist-pin{font-size:9px;padding:5px 6px}} .main-playlists .main-playlist-load-more{display:block!important;position:relative!important;width:100%!important;max-width:100%!important;min-height:52px!important;margin:8px 0 12px!important;padding:14px 16px!important;white-space:normal!important;overflow:visible!important;text-align:center!important;z-index:2!important;box-sizing:border-box!important;font-size:15px!important;font-weight:800!important;border:1px solid var(--green2)!important;background:#173b2b!important;color:#fff!important;border-radius:12px!important} .main-playlists .main-playlist-load-more{font-family:Arial,sans-serif!important;font-size:16px!important;line-height:1.3!important;letter-spacing:.3px!important;text-indent:0!important;text-transform:none!important;-webkit-text-fill-color:#fff!important;color:#fff!important;visibility:visible!important;opacity:1!important} .main-playlists .main-playlist-load-more .main-playlist-load-more-label{display:block!important;visibility:visible!important;opacity:1!important;color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:16px!important;line-height:1.3!important;font-weight:800!important} .main-playlists .main-playlist-load-more:disabled{opacity:.65}
 
 
@@ -189,7 +220,7 @@ body.songs-view #otherStatsAnalytics{display:none!important}
 
 
 /* R14.96.25: equal-width playlist view selectors */
-.main-playlist-tabs{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;width:100%!important;min-width:0!important;gap:6px!important;box-sizing:border-box!important}
+.main-playlist-tabs{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;width:100%!important;min-width:0!important;gap:6px!important;box-sizing:border-box!important}
 .main-playlist-tabs button{display:block!important;width:100%!important;min-width:0!important;max-width:none!important;box-sizing:border-box!important;white-space:normal!important;text-align:center!important;justify-self:stretch!important}
 
 
@@ -593,7 +624,172 @@ header{margin:0 0 7px!important;padding:2px 0!important}
 .playlist-planned-status{display:block;color:var(--muted);font-size:11px;margin-top:6px}
 
 @media(max-width:380px){.curator-workspace-tab{font-size:14px;min-height:68px;padding-left:3px;padding-right:3px}.curator-workspace-panel{padding:8px}}
+
+/* Phase 2 Theme Selection — user-controlled, persisted, system-aware */
+:root[data-theme="light"] .brand strong{
+ background:none!important;
+ background-image:none!important;
+ -webkit-background-clip:border-box!important;
+ background-clip:border-box!important;
+ color:#174b2d!important;
+ -webkit-text-fill-color:#174b2d!important;
+ text-shadow:none!important;
+}
+:root[data-theme="light"]{
+ color-scheme:light;
+ --bg:#f3f6f4;--panel:#ffffff;--panel2:#edf2ee;--line:#d2ddd5;--text:#17231b;--muted:#58675d;
+ --green:#168b45;--green2:#176b3a;--red:#c43f4b;
+}
+:root[data-theme="light"] body{background:radial-gradient(ellipse at 80% -10%,#d8f1df 0,transparent 42%),var(--bg);color:var(--text)}
+:root[data-theme="light"] .notice{background:#fff7e8;color:#654a1d;border-color:#dfc58f}
+:root[data-theme="light"] .stat,:root[data-theme="light"] .content,:root[data-theme="light"] .settings,
+:root[data-theme="light"] .activity-panel,:root[data-theme="light"] .activity-card,
+:root[data-theme="light"] .overview-card,:root[data-theme="light"] .rotation-meter,
+:root[data-theme="light"] .rotation-manager-card,:root[data-theme="light"] .distribution-card,
+:root[data-theme="light"] .curator-collapsible,:root[data-theme="light"] .playlist-planned-existing,
+:root[data-theme="light"] .playlist-planned-feature{background:#fff!important;color:var(--text);border-color:var(--line)}
+:root[data-theme="light"] .overview-card{background:linear-gradient(145deg,#fff,#f0f5f1)!important}
+:root[data-theme="light"] .distribution-card,:root[data-theme="light"] .rotation-manager-card,
+:root[data-theme="light"] .diagnostics-result,:root[data-theme="light"] .history-coverage-card{background:#f5f8f6!important}
+:root[data-theme="light"] .item{border-color:#e1e8e3}
+:root[data-theme="light"] .item[data-detail-index]:hover{background:#edf5ef}
+:root[data-theme="light"] .rotation-meter-track,:root[data-theme="light"] .bar-track,
+:root[data-theme="light"] .distribution-track{background:#dfe8e1}
+:root[data-theme="light"] .rotation-form input,:root[data-theme="light"] .rotation-form select,
+:root[data-theme="light"] .field input,:root[data-theme="light"] input,
+:root[data-theme="light"] select,:root[data-theme="light"] textarea{
+ background:#fff!important;color:#17231b!important;border-color:#cbd8ce!important
+}
+:root[data-theme="light"] .btn{background:#edf3ef;color:#17231b;border-color:#cbd8ce}
+:root[data-theme="light"] .btn.primary{background:#1ed760;color:#07130b;border-color:#1aa94c}
+:root[data-theme="light"] .tab.active,:root[data-theme="light"] .range.active{background:#e4f2e8;color:#155d32;border-color:#a9cdb4}
+:root[data-theme="light"] .section-dashboard .section-button{background:#fff;color:#536258;border-color:#d2ddd5}
+:root[data-theme="light"] .section-dashboard .section-button.active{background:color-mix(in srgb,var(--section-accent) 12%,#fff);color:#17231b}
+:root[data-theme="light"] .rotation-track-row,:root[data-theme="light"] .diagnostic-row{border-color:#dce6df}
+:root[data-theme="light"] .rotation-warning{color:#76551c}
+:root[data-theme="light"] .detail-dialog{background:#fff;color:#17231b;border-color:#d2ddd5}
+:root[data-theme="light"] .detail-dialog::backdrop{background:#17231b66}
+:root[data-theme="light"] .detail-cell,:root[data-theme="light"] .detail-close{background:#edf2ee;color:#17231b;border-color:#d2ddd5}
+:root[data-theme="light"] .empty{background:#fff}
+:root[data-theme="light"] .playlist-planned-feature p,:root[data-theme="light"] .playlist-planned-status,
+:root[data-theme="light"] .foot,:root[data-theme="light"] .activity-note{color:#617066}
+:root[data-theme="light"] .export-small{background:#edf3ef;color:#176b3a;border-color:#cbd8ce}
+.theme-control{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 auto 18px;padding:9px 12px;width:max-content;max-width:100%;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.theme-control label{font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}
+.theme-control select{min-width:150px;border:1px solid var(--line);border-radius:9px;padding:8px 30px 8px 10px;background:var(--panel2);color:var(--text);font:inherit;font-size:13px}
+@media(max-width:420px){.theme-control{width:100%;justify-content:space-between}.theme-control select{min-width:0;flex:1;max-width:190px}}
+
+
+/* Light palette coverage for secondary tools and compact navigation */
+:root[data-theme="light"] .micro-dashboard{background:#fff!important;border-color:var(--line)}
+:root[data-theme="light"] .micro-dashboard button,
+:root[data-theme="light"] .micro-dashboard .micro-group button{background:#f0f5f1!important;color:#26372c!important;border-color:#d5e0d8!important}
+:root[data-theme="light"] .micro-dashboard button.active{background:#e1f2e6!important;color:#145d31!important}
+:root[data-theme="light"] .capture-action,:root[data-theme="light"] .main-playlists .main-playlist-load-more,
+:root[data-theme="light"] .playlist-history-actions .main-playlist-launch,
+:root[data-theme="light"] .recent-song-actions .main-playlist-launch{background:#eaf4ed!important;color:#195d35!important;border-color:#c9ddcf!important}
+:root[data-theme="light"] body.diagnostics-view #results>.settings,
+:root[data-theme="light"] body.diagnostics-view #historyPanel,
+:root[data-theme="light"] body.diagnostics-view #localDataPanel,
+:root[data-theme="light"] body.diagnostics-view #spotifyConnectionSettingsPanel{background:#fff!important;border-color:var(--line)}
+:root[data-theme="light"] .field input{background:#fff!important}
+
+
+/* Phase 2 Lite readability correction: black, heavier text across all light-theme surfaces. */
+:root[data-theme="light"] body,
+:root[data-theme="light"] body :is(h1,h2,h3,h4,h5,h6,p,span,label,small,strong,b,em,summary,li,td,th,output,legend,dt,dd,a,button){
+ color:#000000!important;
+ font-weight:650!important;
+}
+:root[data-theme="light"] body :is(h1,h2,h3,h4,h5,h6,strong,b,summary,button){
+ font-weight:750!important;
+}
+:root[data-theme="light"] input,
+:root[data-theme="light"] select,
+:root[data-theme="light"] textarea{
+ color:#000000!important;
+ font-weight:650!important;
+}
+:root[data-theme="light"] input::placeholder,
+:root[data-theme="light"] textarea::placeholder{
+ color:#000000!important;
+ opacity:1!important;
+ font-weight:600!important;
+}
+:root[data-theme="light"] .section-icon,
+:root[data-theme="light"] .micro-icon,
+:root[data-theme="light"] .symbol{
+ color:var(--section-accent,#168b45)!important;
+}
+
+/* Phase 2 mobile layout guard: keep Automation content inside its card. */
+.automation-dashboard,
+.automation-heading,
+.automation-heading>div,
+.automation-empty{min-width:0;max-width:100%}
+.automation-heading>div{flex:1 1 220px}
+.automation-heading p,
+.automation-empty p,
+.automation-tool p{overflow-wrap:anywhere;word-break:normal;white-space:normal;max-width:100%}
+.automation-empty .btn{
+ display:inline-flex;align-items:center;justify-content:center;
+ position:static;float:none;clear:both;
+ max-width:100%;white-space:normal;text-align:center;
+ margin:12px 0 0;line-height:1.35;
+}
+@media(max-width:480px){
+ .automation-heading>div{flex-basis:100%}
+ .automation-empty{padding:13px}
+ .automation-empty .btn{width:100%;box-sizing:border-box}
+}
+
 </style>
+<script>
+/* Apply saved appearance before first paint to avoid a dark-theme flash. */
+(function(){try{var t=localStorage.getItem('streamtracker-theme')||'light';var m=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)');document.documentElement.dataset.theme=t==='system'?(m&&m.matches?'dark':'light'):t;}catch(_){document.documentElement.dataset.theme='light';}})();
+</script>
+
+<style id="phase2-lite-full-contrast-20261224">
+/* Lite theme readability refinement: solid black text, including secondary/muted UI copy. */
+html[data-theme="light"] body,
+html[data-theme="light"] body * {
+  color: #000000 !important;
+  opacity: 1 !important;
+}
+html[data-theme="light"] body :is(
+  small, label, .muted, [class*="muted"], .pill,
+  .meta small, .meta .detail, .stat label, .overview-card label,
+  .overview-card small, .activity-card label, .activity-card small,
+  .activity-note, .content-head span, .empty p, .foot,
+  .notice, .notice *, .rotation-warning, .playlist-history-note,
+  .diagnostic-row, .diagnostics-result, .diagnostics-result *,
+  .settings p, .settings small, .distribution-row, .repeat-meta small,
+  .section-button, .micro-dashboard button
+) {
+  color: #000000 !important;
+  font-weight: 650 !important;
+  opacity: 1 !important;
+}
+html[data-theme="light"] input,
+html[data-theme="light"] textarea,
+html[data-theme="light"] select {
+  color: #000000 !important;
+  -webkit-text-fill-color: #000000 !important;
+}
+html[data-theme="light"] input::placeholder,
+html[data-theme="light"] textarea::placeholder {
+  color: #000000 !important;
+  -webkit-text-fill-color: #000000 !important;
+  opacity: 1 !important;
+  font-weight: 600 !important;
+}
+html[data-theme="light"] button:disabled {
+  color: #000000 !important;
+  -webkit-text-fill-color: #000000 !important;
+  opacity: 1 !important;
+}
+</style>
+
 </head>
 <body>
 <!-- R14.97.04 candidate: Phase 1 read-only Spotify account and playlist access audit; parent R14.97.02 preserved. -->
@@ -691,6 +887,18 @@ header{margin:0 0 7px!important;padding:2px 0!important}
  <div id="results"><div class="empty"><div class="symbol">♫</div><h3>Your listening stats start here</h3><p>Connect your Spotify account to load your personal listening statistics. Your password is never entered or stored here.</p><button class="btn primary" id="emptyConnect">Connect Spotify</button></div></div>
 </section>
 <details id="dataNoteDetails" class="data-note-details"><summary id="dataNoteSummary">About this data</summary><p id="dataNote" class="foot" style="margin-top:6px">Rankings reflect Spotify's listening-based results. They are not exact stream counts.</p></details>
+<details class="settings" id="appearancePanel">
+ <summary>Appearance</summary>
+ <p>Choose how StreamTracker looks on this device. Your choice is saved in this browser.</p>
+ <div class="theme-control" role="group" aria-label="Appearance settings">
+  <label for="themeSelect">Colour theme</label>
+  <select id="themeSelect" aria-label="Choose colour theme">
+   <option value="system">System Follow</option>
+   <option value="dark">Dark</option>
+   <option value="light">Lite</option>
+  </select>
+ </div>
+</details>
 <details class="settings" id="historyPanel">
  <summary>Ranking History</summary>
  <p>Review saved Spotify ranking snapshots, compare changes, and manage backups of your locally retained listening data.</p>
@@ -2250,7 +2458,8 @@ function requestNowPlayingPermission(){
  if(hasNowPlayingScope()){notice('Currently Playing permission is already recorded.');return}
  notice('Spotify will reopen to grant the additional Currently Playing permission. Approve the request, then return to StreamTracker.');connect();
 }
-function updateConnection(){const on=!!state.token,accountName=String(state.profile?.display_name||'').trim(),connectionLabel=on?(accountName||'Spotify connected'):'Not connected';const hiddenPill=$('connectionPill'),visiblePill=$('connectionStatusDisplay'),accountDisplay=$('accountNameDisplay');if(hiddenPill)hiddenPill.textContent=connectionLabel;if(visiblePill)visiblePill.textContent=connectionLabel;if(accountDisplay){accountDisplay.textContent=accountName;accountDisplay.hidden=!on||!accountName;accountDisplay.title=accountName}$('syncBtn').disabled=!on;$('connectBtn').textContent=on?'Connected':'Connect Spotify';renderTrackerStatus();renderNowPlaying(state.token?(hasNowPlayingScope()?'Ready · Currently Playing permission available':'Permission required · grant access to monitor playback'):'Connect Spotify to check playback')}
+function hasFollowManagerScopes(){let scopes='';try{scopes=localStorage.getItem('sst_granted_scope')||''}catch(_){}const granted=new Set(scopes.split(/\s+/).filter(Boolean));return granted.has('user-follow-read')&&granted.has('user-follow-modify')}
+function updateConnection(){const on=!!state.token,accountName=String(state.profile?.display_name||'').trim(),connectionLabel=on?(accountName||'Spotify connected'):'Not connected';const hiddenPill=$('connectionPill'),visiblePill=$('connectionStatusDisplay'),accountDisplay=$('accountNameDisplay');if(hiddenPill)hiddenPill.textContent=connectionLabel;if(visiblePill)visiblePill.textContent=connectionLabel;if(accountDisplay){accountDisplay.textContent=accountName;accountDisplay.hidden=!on||!accountName;accountDisplay.title=accountName}$('syncBtn').disabled=!on;$('connectBtn').textContent=on?(hasFollowManagerScopes()?'Connected':'Update Spotify permissions'):'Connect Spotify';renderTrackerStatus();renderNowPlaying(state.token?(hasNowPlayingScope()?'Ready · Currently Playing permission available':'Permission required · grant access to monitor playback'):'Connect Spotify to check playback')}
 // Spotify sign-in is initiated by the backend-managed connect() implementation below.
 
 function retryAfterMs(value,now=Date.now()){
@@ -5497,7 +5706,8 @@ async function refreshRecentlyPlayedForPlaylists(){
 }
 
 function renderMainPlaylists(){
- const tabbar='<div class="main-playlist-tabs" role="tablist" aria-label="Playlist views"><button type="button" role="tab" data-playlist-tab="recent" aria-selected="'+String(state.playlistTab==='recent')+'">Recently Played Playlists</button><button type="button" role="tab" data-playlist-tab="library" aria-selected="'+String(state.playlistTab==='library')+'">Library Playlists</button></div>';
+ const tabbar='<div class="main-playlist-tabs" role="tablist" aria-label="Playlist views"><button type="button" role="tab" data-playlist-tab="recent" aria-selected="'+String(state.playlistTab==='recent')+'">Recently Played Playlists</button><button type="button" role="tab" data-playlist-tab="library" aria-selected="'+String(state.playlistTab==='library')+'">Library Playlists</button><button type="button" role="tab" data-playlist-tab="automation" aria-selected="'+String(state.playlistTab==='automation')+'">Automation</button></div>';
+ if(state.playlistTab==='automation')return '<div class="main-playlists">'+tabbar+'<section class="panel automation-dashboard" aria-labelledby="playlistAutomationHeading"><div class="automation-heading"><div><h3 id="playlistAutomationHeading">Playlist Automation</h3><p class="muted">Manage repetitive Spotify library and playlist work from one workspace.</p></div><span class="automation-status">WORKSPACE</span></div><div class="automation-metrics"><article class="automation-metric"><strong>0</strong><span>Active automations</span></article><article class="automation-metric"><strong>0</strong><span>Scheduled tasks</span></article><article class="automation-metric"><strong>—</strong><span>Last run</span></article></div><h4>Automation tools</h4><div class="automation-tools"><article class="automation-tool"><span class="automation-tool-icon">↗</span><div><strong>Follow Manager</strong><p>Search Spotify artists, review followed artists, and follow or unfollow artists.</p><small>Available · Spotify follow permissions required</small></div></article><article class="automation-tool"><span class="automation-tool-icon">♫</span><div><strong>Library Manager</strong><p>Manage saved tracks and keep your Spotify library organised.</p><small>Planned · permission check required</small></div></article><article class="automation-tool"><span class="automation-tool-icon">▤</span><div><strong>Playlist Organizer</strong><p>Review playlist contents, identify duplicates and organise track lists.</p><small>Planned · playlist permissions required</small></div></article><article class="automation-tool"><span class="automation-tool-icon">◷</span><div><strong>Task Scheduler</strong><p>Set routines, review run history and pause scheduled work.</p><small>Planned · scheduler safeguards required</small></div></article><article class="automation-tool"><span class="automation-tool-icon">⇩</span><div><strong>Offline Assistant</strong><p>Prepare a checklist for Spotify’s own offline-download controls.</p><small>Planned · Spotify app completes downloads</small></div></article></div><section class="p2-follow-manager" aria-labelledby="phase2FollowHeading"><h4 id="phase2FollowHeading">Follow Manager</h4><p class="muted">Search Spotify artists, review accounts you follow, and manage follows through your dashboard Spotify connection.</p><div class="p2-follow-search"><input id="phase2ArtistQuery" type="search" maxlength="200" placeholder="Search Spotify artists…" autocomplete="off"><button class="btn primary" id="phase2ArtistSearchBtn" type="button">Search</button></div><div id="phase2SearchResults" class="p2-artist-list" aria-live="polite"></div><div style="margin-top:14px"><button class="btn" id="phase2LoadFollowedBtn" type="button">Load followed artists</button></div><div id="phase2FollowedList" class="p2-artist-list"></div><p class="p2-follow-status" id="phase2FollowStatus" role="status" aria-live="polite">Connect Spotify from the dashboard to use Follow Manager.</p></section><div class="automation-empty"><strong>No automations are running</strong><p class="muted">Your Spotify data has not been changed by this workspace. Scheduled actions remain disabled until separately implemented and approved.</p></div></section></div>';
  const pinned=(()=>{try{return new Set(JSON.parse(localStorage.getItem('sst_pinned_main_playlists')||'[]'))}catch(_){return new Set()}})();
  if(state.playlistTab==='recent'&&!state.selectedMainPlaylist){
   const recentRecords=(Array.isArray(state.data.recent)?state.data.recent:[]);
@@ -5745,11 +5955,77 @@ function render(){
  }).join('')+'</div>';
 }
 function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function cleanPlaylistDisplayName(s){return String(s||'').replace(/\*\*/g,'').replace(/\s{2,}/g,' ').trim()} 
+function cleanPlaylistDisplayName(s){return String(s||'').replace(/\*\*/g,'').replace(/\s{2,}/g,' ').trim()}
+let phase2FollowedArtists=[],phase2FollowedAfter='',phase2SearchResults=[];
+async function phase2Api(path,method='GET'){
+ if(!state.token)throw new Error('Connect Spotify from the dashboard first.');
+ const response=await fetch(API_ORIGIN+path,{method,credentials:'include',headers:{'Accept':'application/json'},cache:'no-store'});
+ if(!response.ok){let message='Spotify request failed (HTTP '+response.status+').';try{const data=await response.json();if(data&&data.error)message=data.error}catch(_){}throw new Error(message)}
+ if(response.status===204)return null;
+ return response.json();
+}
+function phase2FollowStatus(message){const node=$('phase2FollowStatus');if(node)node.textContent=message}
+function renderPhase2ArtistRows(hostId,items,action){
+ const host=$(hostId);if(!host)return;
+ if(!items.length){host.innerHTML='<p class="muted">No artists to display.</p>';return}
+ host.innerHTML=items.map(artist=>{
+  const id=String(artist.id||'');if(!/^[A-Za-z0-9]{22}$/.test(id))return '';
+  const image=artist.images?.[2]?.url||artist.images?.[1]?.url||artist.images?.[0]?.url||'';
+  const followers=Number(artist.followers?.total||0).toLocaleString();
+  const url=safeSpotifyOpenUrl(artist.external_urls?.spotify)||'https://open.spotify.com/artist/'+encodeURIComponent(id);
+  const label=action==='follow'?'Follow':'Unfollow';
+  return '<div class="p2-artist-row">'+(image?'<img src="'+escapeHtml(image)+'" alt="" loading="lazy">':'<div class="cover" style="width:42px;height:42px;display:grid;place-items:center">♫</div>')+'<div class="meta"><strong>'+escapeHtml(artist.name||'Unknown artist')+'</strong><small>'+escapeHtml(followers+' followers')+'</small></div><a class="btn" href="'+escapeHtml(url)+'" target="_blank" rel="noopener">Spotify</a><button class="btn" type="button" data-phase2-'+action+'="'+escapeHtml(id)+'">'+label+'</button></div>';
+ }).join('');
+}
+function renderPhase2FollowedArtists(){
+ const host=$('phase2FollowedList');if(!host)return;
+ renderPhase2ArtistRows('phase2FollowedList',phase2FollowedArtists,'unfollow');
+ if(phase2FollowedAfter){const more=document.createElement('button');more.className='btn';more.type='button';more.id='phase2LoadMoreFollowedBtn';more.textContent='Load next 50 artists';host.appendChild(more)}
+}
+function renderPhase2SearchResults(){renderPhase2ArtistRows('phase2SearchResults',phase2SearchResults,'follow')}
+async function loadPhase2FollowedArtists(after=''){
+ try{
+  phase2FollowStatus('Loading followed artists…');
+  const query=new URLSearchParams({type:'artist',limit:'50'});if(after)query.set('after',after);
+  const data=await phase2Api('/spotify/me/following?'+query.toString());
+  const artists=data?.artists?.items||[];
+  phase2FollowedArtists=after?phase2FollowedArtists.concat(artists):artists;
+  phase2FollowedAfter=data?.artists?.cursors?.after||'';
+  renderPhase2FollowedArtists();
+  phase2FollowStatus(phase2FollowedArtists.length+' followed artist(s) loaded.');
+ }catch(error){phase2FollowStatus(error.message||'Could not load followed artists.')}
+}
+async function searchPhase2Artists(){
+ const input=$('phase2ArtistQuery'),query=String(input?.value||'').trim();if(!query){phase2FollowStatus('Enter an artist name to search.');return}
+ try{
+  phase2FollowStatus('Searching Spotify artists…');
+  const params=new URLSearchParams({q:query,type:'artist',limit:'10'});
+  const data=await phase2Api('/spotify/search?'+params.toString());
+  phase2SearchResults=data?.artists?.items||[];renderPhase2SearchResults();
+  phase2FollowStatus(phase2SearchResults.length+' matching artist(s) found.');
+ }catch(error){phase2FollowStatus(error.message||'Artist search failed.')}
+}
+async function changePhase2ArtistFollow(id,action,button){
+ if(!/^[A-Za-z0-9]{22}$/.test(String(id||'')))return;
+ if(button){button.disabled=true;button.textContent=action==='follow'?'Following…':'Unfollowing…'}
+ try{
+  const params=new URLSearchParams({type:'artist',ids:id});
+  await phase2Api('/spotify/me/following?'+params.toString(),action==='follow'?'PUT':'DELETE');
+  phase2FollowStatus(action==='follow'?'Artist followed successfully.':'Artist unfollowed successfully.');
+  await loadPhase2FollowedArtists();
+  if(action==='follow')await searchPhase2Artists();
+ }catch(error){phase2FollowStatus(error.message||'Follow action failed.');if(button){button.disabled=false;button.textContent=action==='follow'?'Follow':'Unfollow'}}
+}
 
-$('results').addEventListener('click',e=>{
+
+document.addEventListener('click',e=>{
+ if(e.target.closest('#phase2ArtistSearchBtn')){searchPhase2Artists();return}
+ if(e.target.closest('#phase2LoadFollowedBtn')){phase2FollowedArtists=[];phase2FollowedAfter='';loadPhase2FollowedArtists();return}
+ if(e.target.closest('#phase2LoadMoreFollowedBtn')){loadPhase2FollowedArtists(phase2FollowedAfter);return}
+ const followButton=e.target.closest('[data-phase2-follow]');if(followButton){changePhase2ArtistFollow(followButton.dataset.phase2Follow,'follow',followButton);return}
+ const unfollowButton=e.target.closest('[data-phase2-unfollow]');if(unfollowButton){changePhase2ArtistFollow(unfollowButton.dataset.phase2Unfollow,'unfollow',unfollowButton);return}
  const copyButton=e.target.closest('[data-copy-link]');if(copyButton){const link=copyButton.dataset.copyLink||'';if(!link){copyButton.textContent='Unavailable';return}const markCopied=()=>{copyButton.textContent='Copied';copyButton.setAttribute('aria-label','Spotify link copied')};const markFailed=()=>{copyButton.textContent='Failed';copyButton.setAttribute('aria-label','Could not copy Spotify link')};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(link).then(markCopied).catch(()=>{const field=document.createElement('textarea');field.value=link;field.style.position='fixed';field.style.opacity='0';document.body.appendChild(field);field.select();try{document.execCommand('copy')?markCopied():markFailed()}catch(_){markFailed()}field.remove()})}else{const field=document.createElement('textarea');field.value=link;field.style.position='fixed';field.style.opacity='0';document.body.appendChild(field);field.select();try{document.execCommand('copy')?markCopied():markFailed()}catch(_){markFailed()}field.remove()}return}
- const playlistTab=e.target.closest('[data-playlist-tab]');if(playlistTab){const previous=captureSstView();state.playlistTab=playlistTab.dataset.playlistTab;state.selectedMainPlaylist=null;state.selectedRecentPlaylistEntries=null;render();pushSstNavigation(previous,'playlist-'+state.playlistTab);return}
+ const playlistTab=e.target.closest('[data-playlist-tab]');if(playlistTab){const previous=captureSstView();state.playlistTab=playlistTab.dataset.playlistTab;state.selectedMainPlaylist=null;state.selectedRecentPlaylistEntries=null;render();if(state.playlistTab==='automation'){if(state.token&&hasFollowManagerScopes())loadPhase2FollowedArtists();else if(state.token)phase2FollowStatus('Use the dashboard Spotify button to approve Follow Manager permissions.');}pushSstNavigation(previous,'playlist-'+state.playlistTab);return}
  if(e.target.closest('#mainPlaylistRefreshRecentBtn')){refreshRecentlyPlayedForPlaylists();return}
  if(e.target.closest('#mainPlaylistRefreshMetadataBtn')){refreshRecentPlaylistMetadataOnly();return}
  const pinMain=e.target.closest('[data-pin-main-playlist]');if(pinMain){let ids=[];try{ids=JSON.parse(localStorage.getItem('sst_pinned_main_playlists')||'[]')}catch(_){}const id=pinMain.dataset.pinMainPlaylist;ids=Array.isArray(ids)?ids:[];ids=ids.includes(id)?ids.filter(x=>x!==id):[...ids,id];localStorage.setItem('sst_pinned_main_playlists',JSON.stringify(ids));render();return}
@@ -5843,7 +6119,7 @@ function captureSstView(){return {section:activeSection||'songs',view:state.view
 function restoreSstView(v){if(!v)return;activeSection=v.section||'songs';state.view=v.view||'recent';activeTechnicalWorkspace=v.technicalWorkspace||'live';state.playlistTab=v.playlistTab||'recent';state.selectedMainPlaylist=v.selectedMainPlaylist||null;state.selectedRecentPlaylistEntries=Array.isArray(v.selectedRecentPlaylistEntries)?v.selectedRecentPlaylistEntries:null;if(Array.isArray(v.mainPlaylistTracks))state.mainPlaylistTracks=v.mainPlaylistTracks;state.mainPlaylistTrackOffset=v.mainPlaylistTrackOffset||0;state.mainPlaylistTrackTotal=v.mainPlaylistTrackTotal||0;state.recentWindow=v.recentWindow||'all';state.recentDisplayLimit=v.recentDisplayLimit||250;document.querySelectorAll('.section-button').forEach(b=>{const active=b.dataset.section===activeSection;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});renderMicroDashboard(activeSection);render()}
 function pushAppScreen(screen,previousView){const before=previousView||captureSstView();try{history.replaceState({sstApp:true,screen:history.state?.screen||'app',sstView:before},'',location.href);const after=captureSstView();history.pushState({sstApp:true,screen:screen||after.view,sstView:after},'','#sst-'+(screen||after.view))}catch(_){}}
 function pushSstNavigation(previousView,screen){try{history.replaceState({sstApp:true,screen:history.state?.screen||previousView.view||'app',sstView:previousView},'',location.href);const after=captureSstView();history.pushState({sstApp:true,screen:screen||after.view,sstView:after},'','#sst-'+(screen||after.view))}catch(_){}}
-if(!history.state||history.state.sstApp!==true){history.pushState({sstApp:true,screen:'app',sstView:captureSstView()},'','#sst-app')}else if(!history.state.sstView){history.replaceState({...history.state,sstView:captureSstView()},'','#sst-app')}
+const preservePhase2Return=location.hash.startsWith('#phase2-automation');const initialAppHash=preservePhase2Return?location.hash:'#sst-app';if(!history.state||history.state.sstApp!==true){history.pushState({sstApp:true,screen:'app',sstView:captureSstView()},'',initialAppHash)}else if(!history.state.sstView){history.replaceState({...history.state,sstView:captureSstView()},'',initialAppHash)}
 window.addEventListener('popstate',event=>{if(event.state?.sstApp&&event.state.sstView){restoreSstView(event.state.sstView);return}history.pushState({sstApp:true,screen:'app',sstView:captureSstView()},'','#sst-app')});
 
 document.querySelectorAll('.section-button').forEach(b=>b.addEventListener('click',()=>setSection(b.dataset.section)));
@@ -6419,12 +6695,61 @@ $('disconnectBtn').onclick=disconnectAndClearLocalData;
 renderMicroDashboard('songs');
 setInterval(refreshPlaylistRotationDisplay,60000); // Display-only refresh; no Spotify API request.
 // R14.96.46: removed the five-minute automatic Spotify playlist-rotation cycle. Manual Run automation remains available.
-(async()=>{try{await recoverOrphanedTrackingSessions()}catch(err){state.trackingStorageWarning='Atomic IndexedDB coordination is unavailable; live capture will remain blocked until browser storage is available.'}auditTrackingResumeState();await handleCallback();if(!state.token){updateConnection();render()}if(state.token&&hasNowPlayingScope()){renderNowPlaying('Automatic monitoring is off. Use Check now only when needed.');}})();
+(async()=>{
+ try{sessionStorage.removeItem('sst_phase2_session')}catch(_){}
+ try{await recoverOrphanedTrackingSessions()}catch(err){state.trackingStorageWarning='Atomic IndexedDB coordination is unavailable; live capture will remain blocked until browser storage is available.'}
+ auditTrackingResumeState();
+ await handleCallback();
+ if(!state.token){updateConnection();render()}
+ if(state.token&&hasNowPlayingScope()){renderNowPlaying('Automatic monitoring is off. Use Check now only when needed.');}
+})();;
 </script>
 <!-- R14.96.67: Removes stale Now Playing automatic-monitor UI references; manual Check now only. -->
+
+<script>
+/* Phase 2 Theme Selection: settings control; default Lite for first-time visitors; persist choice locally. */
+(function(){
+ 'use strict';
+ const KEY='streamtracker-theme';
+ const root=document.documentElement;
+ const media=window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+ function readChoice(){
+  try{return localStorage.getItem(KEY)||'light';}catch(_){return 'light';}
+ }
+ let choice=readChoice();
+ function apply(){
+  const effective=choice==='system'?(media&&media.matches?'dark':'light'):choice;
+  root.dataset.theme=effective;
+  root.dataset.themeChoice=choice;
+  const meta=document.querySelector('meta[name="theme-color"]');
+  if(meta)meta.setAttribute('content',effective==='light'?'#f3f6f4':'#101410');
+  const select=document.getElementById('themeSelect');
+  if(select&&select.value!==choice)select.value=choice;
+ }
+ function save(next){
+  if(!['system','dark','light'].includes(next))return;
+  choice=next;
+  try{localStorage.setItem(KEY,choice);}catch(_){}
+  apply();
+ }
+ apply();
+ document.addEventListener('DOMContentLoaded',function(){
+  const select=document.getElementById('themeSelect');
+  if(select){select.value=choice;select.addEventListener('change',function(){save(select.value);});}
+ });
+ if(media){
+  const onSystemChange=()=>{if(choice==='system')apply();};
+  if(media.addEventListener)media.addEventListener('change',onSystemChange);
+  else if(media.addListener)media.addListener(onSystemChange);
+ }
+ window.addEventListener('storage',function(e){if(e.key===KEY){choice=e.newValue||'light';apply();}});
+})();
+</script>
+
 </body>
 </html>
 <!-- R14.96.50: Keeps Refresh metadata always visible and forces targeted metadata refresh while respecting retry cooldowns and the three-lookup cap. -->
 <!-- R14.96.50: Adds a metadata-only refresh control for missing/expired playlist metadata; does not retrieve Recently Played records. -->
 <!-- R14.96.50: Keeps Refresh metadata always visible and forces targeted metadata refresh while respecting retry cooldowns and the three-lookup cap. -->
 <!-- R14.96.50: Recently Played Playlists refresh now retrieves recent records and performs up to three targeted missing/stale playlist metadata lookups; metadata cache TTL 12h; Library refresh remains separate. -->
+<!-- Phase 2 Pages Git rebuild trigger: preserve application source; ensure HTML is deployed as a decoded UTF-8 file. -->

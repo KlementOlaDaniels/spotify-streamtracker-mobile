@@ -93,8 +93,9 @@ describe("Spotify API proxy integration",()=>{
    expect(requests[1].body.snapshot_id).toBe("before");
   }finally{vi.unstubAllGlobals()}
  });
- it("rejects unapproved routes, traversal, methods and caller Authorization",async()=>{
-  expect((await call("/spotify/me/following",{token})).status).toBe(404);
+ it("rejects malformed Follow Manager requests, traversal, methods and caller Authorization",async()=>{
+  expect((await call("/spotify/me/following",{token})).status).toBe(400);
+  expect((await call("/spotify/me/following?type=artist",{token})).status).toBe(403);
   expect((await call("/spotify/me%2fplaylists",{token})).status).toBe(400);
   expect((await call("/spotify/playlists/abc123/items",{method:"PATCH",token})).status).toBe(404);
   expect((await call("/spotify/me",{token,headers:{Authorization:"Bearer attacker"}})).status).toBe(400);

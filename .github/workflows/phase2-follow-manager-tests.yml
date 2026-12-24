@@ -1,4 +1,4 @@
-name: Phase 2 Follow Manager Tests
+name: Phase 2 Follow Manager and Regression Tests
 
 on:
   push:
@@ -9,9 +9,13 @@ on:
       - "phase1-r14-97-11-production-release"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   phase2-follow-manager:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: backend/worker
@@ -21,6 +25,26 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - name: Test Phase 2 followed-artist route and scope controls
-        run: node --test test/phase2-follow-manager-routes.test.mjs test/phase2-follow-manager-frontend.test.mjs
+          node-version: '22'
+      - name: Install Worker test dependencies
+        run: npm install --no-audit --no-fund --package-lock=false --legacy-peer-deps
+      - name: Check Worker JavaScript syntax
+        run: node --check src/index.js
+      - name: Run Phase 2 Follow Manager route, query, and scope tests
+        run: node --test test/phase2-follow-manager-routes.test.mjs
+      - name: Run single-dashboard-connection frontend contract
+        run: node --test test/phase2-follow-manager-frontend.test.mjs
+      - name: Run frontend and IndexedDB regression suite
+        run: npx vitest run --config vitest.frontend.config.mjs --reporter=verbose
+      - name: Run OAuth callback integration tests
+        run: timeout 3m npx vitest run --reporter=verbose test/oauth-callback.integration.test.js
+      - name: Run Spotify proxy and token refresh integration tests
+        run: timeout 3m npx vitest run --reporter=verbose test/spotify-proxy.integration.test.js
+      - name: Run OAuth transaction cleanup integration tests
+        run: timeout 3m npx vitest run --reporter=verbose test/oauth-transaction-cleanup.integration.test.js
+      - name: Run operational logging integration tests
+        run: timeout 3m npx vitest run --reporter=verbose test/operational-logging.integration.test.js
+      - name: Run identity and session integration tests
+        run: timeout 3m npx vitest run --reporter=verbose test/identity-session.integration.test.js
+      - name: Run Worker security contract
+        run: node --test test/security-contract.test.js

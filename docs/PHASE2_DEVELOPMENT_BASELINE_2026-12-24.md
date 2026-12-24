@@ -61,4 +61,6 @@ The first Follow Manager slice adds:
 - Audit events for follow/unfollow attempts without storing artist IDs in audit details.
 - Unit tests for route, query, and scope allowlists, plus a dedicated GitHub Actions test workflow.
 
-The Phase 2 Worker source change is committed separately from the frontend. This branch has not been deployed to the Phase 2 Worker or production website as part of this code change.
+The Phase 2 Worker source change is committed separately from the frontend. The Phase 2 Worker allowlist was updated to include the production website origin; its encryption secret binding was preserved. The new Worker source and frontend branch have not been deployed to the production website or Phase 2 Worker.
+
+The dedicated Node.js test workflow completed successfully on 2026-12-24 (GitHub Actions run 51468733890). It verifies the route allowlist, artist-only query validation, mutation limits, and required follow scopes.

@@ -22,7 +22,5 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install worker test dependencies
-        run: npm install
       - name: Test Phase 2 followed-artist route and scope controls
-        run: npx vitest run test/phase2-follow-manager-routes.test.js
+        run: node --test test/phase2-follow-manager-routes.test.mjs

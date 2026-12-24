@@ -694,6 +694,34 @@ header{margin:0 0 7px!important;padding:2px 0!important}
 :root[data-theme="light"] body.diagnostics-view #spotifyConnectionSettingsPanel{background:#fff!important;border-color:var(--line)}
 :root[data-theme="light"] .field input{background:#fff!important}
 
+
+/* Phase 2 Lite readability correction: black, heavier text across all light-theme surfaces. */
+:root[data-theme="light"] body,
+:root[data-theme="light"] body :is(h1,h2,h3,h4,h5,h6,p,span,label,small,strong,b,em,summary,li,td,th,output,legend,dt,dd,a,button){
+ color:#000000!important;
+ font-weight:650!important;
+}
+:root[data-theme="light"] body :is(h1,h2,h3,h4,h5,h6,strong,b,summary,button){
+ font-weight:750!important;
+}
+:root[data-theme="light"] input,
+:root[data-theme="light"] select,
+:root[data-theme="light"] textarea{
+ color:#000000!important;
+ font-weight:650!important;
+}
+:root[data-theme="light"] input::placeholder,
+:root[data-theme="light"] textarea::placeholder{
+ color:#000000!important;
+ opacity:1!important;
+ font-weight:600!important;
+}
+:root[data-theme="light"] .section-icon,
+:root[data-theme="light"] .micro-icon,
+:root[data-theme="light"] .symbol{
+ color:var(--section-accent,#168b45)!important;
+}
+
 </style>
 <script>
 /* Apply saved appearance before first paint to avoid a dark-theme flash. */

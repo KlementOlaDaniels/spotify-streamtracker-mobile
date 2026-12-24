@@ -2,17 +2,17 @@ import { readFileSync } from "node:fs";
 import { Script } from "node:vm";
 import { describe, expect, it } from "vitest";
 const html=readFileSync("../../index.html","utf8");
-const phase2Worker=readFileSync("../phase2-worker/src/index.js","utf8");
 const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
-const appScript=scripts.at(-1);
+const appScript=scripts.find(x=>x.includes("async function backendSession()"));
 describe("R14.97.11 Phase 1 frontend session migration",()=>{
- it("limits Phase 2 OAuth and CORS to HTTPS origins owned by the dedicated Pages project",()=>{
-  expect(phase2Worker).toContain('const PHASE2_PAGES_HOST = "streamtracker-phase1-preview-20261222.pages.dev"');
-  expect(phase2Worker).toContain('parsed.protocol !== "https:"');
-  expect(phase2Worker).toContain('hostname.endsWith("." + PHASE2_PAGES_HOST)');
-  expect(phase2Worker).toContain('return isAllowedAppOrigin(request.headers.get("Origin"), env)');
-  expect(phase2Worker).toContain('isAllowedAppOrigin(requestedOrigin, env)');
-  expect(phase2Worker).toContain('isAllowedAppOrigin(tx.app_origin, env)');
+ it("keeps Phase 2 on the single Dashboard Spotify connection",()=>{
+  expect(appScript).toBeTruthy();
+  expect(html).not.toContain("streamtracker-phase2-api");
+  expect(html).not.toContain("Connect Spotify for Phase 2");
+  expect(html).not.toContain("sst_phase2_session");
+  expect(appScript).toContain("API_ORIGIN+'/auth/me'");
+  expect(appScript).toContain("credentials:'include'");
+  expect(appScript).toContain("hasFollowManagerScopes()");
  });
 
  it("preserves the Phase 2 OAuth handoff fragment until the one-time code is redeemed",()=>{

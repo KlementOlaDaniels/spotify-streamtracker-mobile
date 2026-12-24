@@ -1,0 +1,62 @@
+name: Phase 1 protected release validation
+
+on:
+  push:
+    branches:
+      - phase1-validation-r14-97-11
+
+permissions:
+  contents: read
+
+jobs:
+  validate-protected-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out exact protected Phase 1 source
+        uses: actions/checkout@v4
+        with:
+          ref: phase1-validation-r14-97-11
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Record source identity
+        run: |
+          echo "Protected source commit: 3f31894d011e59a63617b7aee37bbf4036988bf9"
+          test "$(git rev-parse HEAD)" = "3f31894d011e59a63617b7aee37bbf4036988bf9"
+          mkdir -p validation-reports
+          git rev-parse HEAD > validation-reports/source-commit.txt
+          git status --short > validation-reports/git-status.txt
+
+      - name: Check Worker JavaScript syntax
+        run: node --check backend/worker/src/index.js
+
+      - name: Check weekly-cycle acceptance contract
+        run: node tests/weekly-cycle-acceptance-contract.test.js
+
+      - name: Install Worker test dependencies
+        working-directory: backend/worker
+        run: npm install --no-audit --no-fund --package-lock=false --legacy-peer-deps
+
+      - name: Run frontend and IndexedDB behavioural regression tests
+        working-directory: backend/worker
+        run: npx vitest run --config vitest.frontend.config.mjs --reporter=verbose
+
+      - name: Run complete Worker integration suite
+        working-directory: backend/worker
+        run: npm test -- --reporter=verbose
+
+      - name: Run Worker security contract checks
+        run: node --test backend/worker/test/security-contract.test.js
+
+      - name: Upload validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase1-r14-97-11-validation-${{ github.run_id }}
+          path: validation-reports/
+          if-no-files-found: warn
+          retention-days: 30

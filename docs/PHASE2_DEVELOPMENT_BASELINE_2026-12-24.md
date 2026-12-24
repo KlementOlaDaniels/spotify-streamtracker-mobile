@@ -83,15 +83,21 @@ The unified-auth source change:
 - Both updated test files parsed successfully.
 - Targeted helper checks passed for artist search, followed-artist reads, follow mutations, malformed ID rejection, and missing-scope rejection.
 - Static checks confirmed the frontend contains no separate Phase 2 API origin, connector button, or legacy Phase 2 session reads/writes; the old session is explicitly cleared.
-- The full Node test suite / hosted GitHub Actions run has not yet been completed for this exact unified-auth commit. Do not describe the checkpoint as fully integration-tested.
+- GitHub Actions runs **51474891008** and **51475767047** completed successfully on 2026-12-24. All 9 job steps passed in each run, including the focused Follow Manager frontend and Worker route/scope tests. The later run also verifies the accurate artist-only UI description.
+- The workflow runs two focused Phase 2 test files; it is not the full Vitest suite or a live Spotify integration test. Do not describe this checkpoint as fully end-to-end tested.
+- Live Cloudflare inspection confirms the production API Worker is deployed at 100%, bound to production D1, and Worker Previews are disabled; an isolated backend preview is not currently available.
 - No Cloudflare Worker deployment, GitHub Pages production publication, D1 migration/write, credential change, or live Spotify account/session mutation was performed.
 
 ### Review checkpoint
 
 - Draft validation PR: https://github.com/KlementOlaDaniels/spotify-streamtracker-mobile/pull/19
-- Current development commit: `43b9dc03b115f7e823958a64f3794048608ee9d8`
+- Current development commit: `5ac6411ba70a55ab127a89e52231f88f4153ac1a`
 - Protected Phase 1 base: `3f31894d011e59a63617b7aee37bbf4036988bf9`
 - PR #19 is draft-only and must not be merged or deployed to production without explicit acceptance.
+
+## Next gated step
+
+Before any live Phase 2 Spotify test, establish an isolated backend preview with a separate D1 database and OAuth callback configuration, or obtain explicit approval for a backward-compatible shared-Worker release. Do not use production D1 for exploratory testing. Static frontend review can continue without touching the production API.
 
 ## Subsequent modules
 

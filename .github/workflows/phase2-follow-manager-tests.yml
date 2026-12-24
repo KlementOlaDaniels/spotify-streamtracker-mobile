@@ -47,4 +47,5 @@ jobs:
       - name: Run identity and session integration tests
         run: timeout 3m npx vitest run --reporter=verbose test/identity-session.integration.test.js
       - name: Run Worker security contract
-        run: node --test test/security-contract.test.js
+        working-directory: .
+        run: node --test backend/worker/test/security-contract.test.js

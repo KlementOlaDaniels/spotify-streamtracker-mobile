@@ -101,3 +101,8 @@ The unified-auth source change:
 4. Offline Assistant — preparation/checklists only; Spotify's own app remains responsible for downloads.
 
 Each module must use the same Dashboard Spotify connection and existing backend session. Add only the specific scopes and narrowly allowlisted endpoints that module requires. No module may introduce a second Spotify connector.
+
+
+## Next gated step
+
+Before any live Phase 2 Spotify test, establish a genuinely isolated backend preview with a separate D1 database and OAuth callback configuration, or obtain explicit approval for a backward-compatible shared-Worker release. Do not use the production D1 database for exploratory testing. The current Phase 2 UI can be previewed as static frontend code, but authenticated Follow Manager calls must not be tested against the production Worker until the user explicitly approves that risk.

@@ -200,6 +200,7 @@ async function beginOAuth(request, env) {
       "user-read-private", "user-read-email", "user-top-read",
       "user-read-recently-played", "user-read-currently-playing",
       "playlist-read-private", "playlist-modify-public", "playlist-modify-private",
+      "user-follow-read", "user-follow-modify",
       ...(String(env.SPOTIFY_SCOPES || "").split(/\s+/).filter(Boolean)
         .filter(scope => /^[a-z0-9:-]+$/i.test(scope)))
     ])].join(" ")
@@ -356,8 +357,8 @@ const REFRESH_SKEW_SECONDS=120, REFRESH_LEASE_SECONDS=20;
 function spotifyRoute(pathname,method){
  if(pathname.includes("%")||pathname.includes("\\")||pathname.includes("//")||pathname.split("/").slice(1).some(x=>x==="."||x===".."||!x))return false;
  const p=pathname.replace(/\/+$/,"")||"/";
- if(method==="GET")return p==="/me"||p==="/me/top/tracks"||p==="/me/top/artists"||p==="/me/player/currently-playing"||p==="/me/player/recently-played"||p==="/me/playlists"||/^\/playlists\/[A-Za-z0-9]+$/.test(p)||/^\/playlists\/[A-Za-z0-9]+\/items$/.test(p);
- return /^\/playlists\/[A-Za-z0-9]+\/items$/.test(p)&&["POST","PUT","DELETE"].includes(method);
+ if(method==="GET")return p==="/me"||p==="/me/top/tracks"||p==="/me/top/artists"||p==="/me/player/currently-playing"||p==="/me/player/recently-played"||p==="/me/playlists"||p==="/search"||p==="/me/following"||/^\/playlists\/[A-Za-z0-9]+$/.test(p)||/^\/playlists\/[A-Za-z0-9]+\/items$/.test(p);
+ return (p==="/me/following"&&["PUT","DELETE"].includes(method))||(/^\/playlists\/[A-Za-z0-9]+\/items$/.test(p)&&["POST","PUT","DELETE"].includes(method));
 }
 async function decryptToken(env,ciphertext,nonce,aad){
  const key=await encryptionKey(env);

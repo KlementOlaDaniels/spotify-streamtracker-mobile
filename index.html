@@ -6025,7 +6025,7 @@ document.addEventListener('click',e=>{
  const followButton=e.target.closest('[data-phase2-follow]');if(followButton){changePhase2ArtistFollow(followButton.dataset.phase2Follow,'follow',followButton);return}
  const unfollowButton=e.target.closest('[data-phase2-unfollow]');if(unfollowButton){changePhase2ArtistFollow(unfollowButton.dataset.phase2Unfollow,'unfollow',unfollowButton);return}
  const copyButton=e.target.closest('[data-copy-link]');if(copyButton){const link=copyButton.dataset.copyLink||'';if(!link){copyButton.textContent='Unavailable';return}const markCopied=()=>{copyButton.textContent='Copied';copyButton.setAttribute('aria-label','Spotify link copied')};const markFailed=()=>{copyButton.textContent='Failed';copyButton.setAttribute('aria-label','Could not copy Spotify link')};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(link).then(markCopied).catch(()=>{const field=document.createElement('textarea');field.value=link;field.style.position='fixed';field.style.opacity='0';document.body.appendChild(field);field.select();try{document.execCommand('copy')?markCopied():markFailed()}catch(_){markFailed()}field.remove()})}else{const field=document.createElement('textarea');field.value=link;field.style.position='fixed';field.style.opacity='0';document.body.appendChild(field);field.select();try{document.execCommand('copy')?markCopied():markFailed()}catch(_){markFailed()}field.remove()}return}
- const playlistTab=e.target.closest('[data-playlist-tab]');if(playlistTab){const previous=captureSstView();state.playlistTab=playlistTab.dataset.playlistTab;state.selectedMainPlaylist=null;state.selectedRecentPlaylistEntries=null;render();pushSstNavigation(previous,'playlist-'+state.playlistTab);return}
+ const playlistTab=e.target.closest('[data-playlist-tab]');if(playlistTab){const previous=captureSstView();state.playlistTab=playlistTab.dataset.playlistTab;state.selectedMainPlaylist=null;state.selectedRecentPlaylistEntries=null;render();if(state.playlistTab==='automation'){if(state.token&&hasFollowManagerScopes())loadPhase2FollowedArtists();else if(state.token)phase2FollowStatus('Use the dashboard Spotify button to approve Follow Manager permissions.');}pushSstNavigation(previous,'playlist-'+state.playlistTab);return}
  if(e.target.closest('#mainPlaylistRefreshRecentBtn')){refreshRecentlyPlayedForPlaylists();return}
  if(e.target.closest('#mainPlaylistRefreshMetadataBtn')){refreshRecentPlaylistMetadataOnly();return}
  const pinMain=e.target.closest('[data-pin-main-playlist]');if(pinMain){let ids=[];try{ids=JSON.parse(localStorage.getItem('sst_pinned_main_playlists')||'[]')}catch(_){}const id=pinMain.dataset.pinMainPlaylist;ids=Array.isArray(ids)?ids:[];ids=ids.includes(id)?ids.filter(x=>x!==id):[...ids,id];localStorage.setItem('sst_pinned_main_playlists',JSON.stringify(ids));render();return}
@@ -6701,10 +6701,6 @@ setInterval(refreshPlaylistRotationDisplay,60000); // Display-only refresh; no S
  auditTrackingResumeState();
  await handleCallback();
  if(!state.token){updateConnection();render()}
- if(state.token){
-  if(hasFollowManagerScopes())loadPhase2FollowedArtists();
-  else phase2FollowStatus('Use the dashboard Spotify button to approve Follow Manager permissions.');
- }
  if(state.token&&hasNowPlayingScope()){renderNowPlaying('Automatic monitoring is off. Use Check now only when needed.');}
 })();;
 </script>

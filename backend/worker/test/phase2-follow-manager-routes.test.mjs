@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spotifyRoute, spotifyQueryAllowed, spotifyScopeAllowed } from "../../phase2-worker/src/index.js";
+import { spotifyRoute, spotifyQueryAllowed, spotifyScopeAllowed } from "../src/index.js";
 
 const artistId = "0123456789012345678901";
 
@@ -28,7 +28,7 @@ test("rejects non-artist, malformed, oversized, and unexpected query parameters"
   assert.equal(spotifyQueryAllowed("/search", "GET", new URLSearchParams("q=radiohead&type=artist&limit=100")), false);
 });
 
-test("enforces the exact Spotify follow scopes", () => {
+test("enforces exact Spotify follow scopes per operation", () => {
   assert.equal(spotifyScopeAllowed("/me/following", "GET", "user-follow-read user-follow-modify"), true);
   assert.equal(spotifyScopeAllowed("/me/following", "GET", "user-follow-modify"), false);
   assert.equal(spotifyScopeAllowed("/me/following", "PUT", "user-follow-modify"), true);

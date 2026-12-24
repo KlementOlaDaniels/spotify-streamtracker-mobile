@@ -19,6 +19,9 @@ test("application script parses", () => {
 
 test("Follow Manager uses the single dashboard Spotify connection", () => {
   assert.match(html, /id="phase2FollowHeading"/);
+  assert.match(html, /Search Spotify artists, review followed artists, and follow or unfollow artists\./);
+  assert.match(html, /Available · Spotify follow permissions required/);
+  assert.doesNotMatch(html, /Review artists and playlists you follow, then manage follow actions in batches\./);
   assert.match(html, /id="phase2ArtistQuery"/);
   assert.match(html, /id="phase2LoadFollowedBtn"/);
   assert.match(appScript, /fetch\(API_ORIGIN\+path,\{method,credentials:'include'/);

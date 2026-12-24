@@ -27,7 +27,8 @@ test("Follow Manager uses the single dashboard Spotify connection", () => {
   assert.match(appScript, /data-phase2-unfollow/);
   assert.match(appScript, /loadPhase2FollowedArtists\(\)/);
   assert.doesNotMatch(html, /streamtracker-phase2-api/);
-  assert.doesNotMatch(html, /sst_phase2_session/);
+  assert.match(html, /sessionStorage\.removeItem\('sst_phase2_session'\)/);
+  assert.doesNotMatch(html, /sessionStorage\.(?:getItem|setItem)\('sst_phase2_session'/);
   assert.doesNotMatch(html, /phase2ConnectBtn/);
   assert.doesNotMatch(html, /Connect Spotify for Phase 2/);
 });

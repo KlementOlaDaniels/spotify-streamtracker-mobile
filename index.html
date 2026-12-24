@@ -626,6 +626,15 @@ header{margin:0 0 7px!important;padding:2px 0!important}
 @media(max-width:380px){.curator-workspace-tab{font-size:14px;min-height:68px;padding-left:3px;padding-right:3px}.curator-workspace-panel{padding:8px}}
 
 /* Phase 2 Theme Selection — user-controlled, persisted, system-aware */
+:root[data-theme="light"] .brand strong{
+ background:none!important;
+ background-image:none!important;
+ -webkit-background-clip:border-box!important;
+ background-clip:border-box!important;
+ color:#174b2d!important;
+ -webkit-text-fill-color:#174b2d!important;
+ text-shadow:none!important;
+}
 :root[data-theme="light"]{
  color-scheme:light;
  --bg:#f3f6f4;--panel:#ffffff;--panel2:#edf2ee;--line:#d2ddd5;--text:#17231b;--muted:#58675d;
@@ -702,14 +711,6 @@ header{margin:0 0 7px!important;padding:2px 0!important}
 <header>
  <div class="brand"><strong>Streams &amp; Playlists Tracker for Spotify</strong></div>
 </header>
-<div class="theme-control" role="group" aria-label="Appearance settings">
- <label for="themeSelect">Appearance</label>
- <select id="themeSelect" aria-label="Choose colour theme">
-  <option value="system">System Follow</option>
-  <option value="dark">Dark</option>
-  <option value="light">Lite</option>
- </select>
-</div>
 <span id="connectionPill" hidden>Not connected</span>
 <section class="hero account-hero" style="justify-content:space-between;align-items:center;width:100%"><div class="account-heading"><span class="account-name" id="accountNameDisplay" hidden></span></div><div class="actions" id="topActions"><button class="btn" id="syncBtn" disabled>↻ Refresh stats</button><button class="btn primary" id="connectBtn">Connect Spotify</button></div></section>
 <nav class="section-dashboard" id="sectionDashboard" aria-label="Main sections">
@@ -795,6 +796,18 @@ header{margin:0 0 7px!important;padding:2px 0!important}
  <div id="results"><div class="empty"><div class="symbol">♫</div><h3>Your listening stats start here</h3><p>Connect your Spotify account to load your personal listening statistics. Your password is never entered or stored here.</p><button class="btn primary" id="emptyConnect">Connect Spotify</button></div></div>
 </section>
 <details id="dataNoteDetails" class="data-note-details"><summary id="dataNoteSummary">About this data</summary><p id="dataNote" class="foot" style="margin-top:6px">Rankings reflect Spotify's listening-based results. They are not exact stream counts.</p></details>
+<details class="settings" id="appearancePanel">
+ <summary>Appearance</summary>
+ <p>Choose how StreamTracker looks on this device. Your choice is saved in this browser.</p>
+ <div class="theme-control" role="group" aria-label="Appearance settings">
+  <label for="themeSelect">Colour theme</label>
+  <select id="themeSelect" aria-label="Choose colour theme">
+   <option value="system">System Follow</option>
+   <option value="dark">Dark</option>
+   <option value="light">Lite</option>
+  </select>
+ </div>
+</details>
 <details class="settings" id="historyPanel">
  <summary>Ranking History</summary>
  <p>Review saved Spotify ranking snapshots, compare changes, and manage backups of your locally retained listening data.</p>
@@ -6648,7 +6661,7 @@ setInterval(refreshPlaylistRotationDisplay,60000); // Display-only refresh; no S
 <!-- R14.96.67: Removes stale Now Playing automatic-monitor UI references; manual Check now only. -->
 
 <script>
-/* Phase 2 Theme Selection: default Lite for first-time visitors; persist choice locally. */
+/* Phase 2 Theme Selection: settings control; default Lite for first-time visitors; persist choice locally. */
 (function(){
  'use strict';
  const KEY='streamtracker-theme';

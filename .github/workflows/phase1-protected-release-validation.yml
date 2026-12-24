@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   validate-protected-release:
@@ -63,3 +64,34 @@ jobs:
           path: validation-reports/
           if-no-files-found: warn
           retention-days: 30
+
+  package-exact-protected-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out validation branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build archive from exact protected commit
+        env:
+          SOURCE_SHA: 3f31894d011e59a63617b7aee37bbf4036988bf9
+        run: |
+          set -euo pipefail
+          git cat-file -e "${SOURCE_SHA}^{commit}"
+          mkdir -p recovery-package
+          git archive --format=zip --output=recovery-package/Spotify_StreamTracker_Phase1_R14.97.11_${SOURCE_SHA}.zip "${SOURCE_SHA}"
+          printf '%s\n' "${SOURCE_SHA}" > recovery-package/source-commit.txt
+          printf '%s\n' "Repository: KlementOlaDaniels/spotify-streamtracker-mobile" > recovery-package/README.txt
+          printf '%s\n' "Source commit: ${SOURCE_SHA}" >> recovery-package/README.txt
+          printf '%s\n' "Tracked repository snapshot at exact protected Phase 1 source commit." >> recovery-package/README.txt
+          sha256sum recovery-package/*.zip > recovery-package/SHA256SUMS.txt
+          unzip -l recovery-package/*.zip > recovery-package/archive-contents.txt
+          grep -q 'index.html' recovery-package/archive-contents.txt
+          grep -q 'backend/worker/src/index.js' recovery-package/archive-contents.txt
+      - name: Upload complete recovery package
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase1-r14-97-11-complete-recovery-3f31894d
+          path: recovery-package/
+          if-no-files-found: error
+          retention-days: 90

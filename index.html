@@ -726,6 +726,56 @@ body.songs-view .compact-insight-summary>span:last-child{
  text-align:left!important;font-size:0.9em!important;
 }
 
+
+/* Android theme consistency: neutralise legacy hard-coded dark component surfaces in Lite/System-light mode. */
+:root[data-theme="light"] body button,
+:root[data-theme="light"] body button *,
+:root[data-theme="light"] body .micro-dashboard,
+:root[data-theme="light"] body .micro-dashboard *,
+:root[data-theme="light"] body .curator-workspace-tab,
+:root[data-theme="light"] body .curator-workspace-panel,
+:root[data-theme="light"] body .curator-workspace-panel *,
+:root[data-theme="light"] body .playlist-media-tools,
+:root[data-theme="light"] body .playlist-media-tools *,
+:root[data-theme="light"] body .section-dashboard,
+:root[data-theme="light"] body .section-dashboard *,
+:root[data-theme="light"] body .section-nav,
+:root[data-theme="light"] body .section-nav *{
+ color:#000!important;
+ -webkit-text-fill-color:#000!important;
+}
+:root[data-theme="light"] body .micro-dashboard,
+:root[data-theme="light"] body .micro-dashboard button,
+:root[data-theme="light"] body .curator-workspace-tab,
+:root[data-theme="light"] body .curator-workspace-panel,
+:root[data-theme="light"] body .curator-workspace-panel button,
+:root[data-theme="light"] body .playlist-media-tools,
+:root[data-theme="light"] body .playlist-media-tools button,
+:root[data-theme="light"] body .section-dashboard,
+:root[data-theme="light"] body .section-dashboard .section-button,
+:root[data-theme="light"] body .section-nav,
+:root[data-theme="light"] body .section-nav button{
+ background:#f1f5f1!important;
+ border-color:#aebbb1!important;
+ box-shadow:none!important;
+}
+:root[data-theme="light"] body .micro-dashboard button.active,
+:root[data-theme="light"] body .curator-workspace-tab.active,
+:root[data-theme="light"] body .section-dashboard .section-button.active,
+:root[data-theme="light"] body .section-nav button.active{
+ background:#dcefe2!important;
+ border-color:#087b35!important;
+}
+:root[data-theme="light"] body.diagnostics-view #results>.settings,
+:root[data-theme="light"] body.diagnostics-view #appearanceSettings,
+:root[data-theme="light"] body.diagnostics-view #historyPanel,
+:root[data-theme="light"] body.diagnostics-view #localDataPanel,
+:root[data-theme="light"] body.diagnostics-view #spotifyConnectionSettingsPanel{
+ background:#fff!important;color:#000!important;border-color:#cbd5cd!important;
+}
+:root[data-theme="light"] body :is(.curator-action,.curator-card button,.playlist-action,.playlist-card button){
+ background:#f1f5f1!important;color:#000!important;-webkit-text-fill-color:#000!important;border-color:#aebbb1!important;
+}
 </style>
 </head>
 <body>

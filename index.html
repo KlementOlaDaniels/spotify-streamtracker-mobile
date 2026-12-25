@@ -647,13 +647,15 @@ header{margin:0 0 7px!important;padding:2px 0!important}
 }
 /* Keep the two pieces of the compact insight heading on separate readable lines. */
 body.songs-view .compact-insight-summary{
- flex-wrap:wrap;justify-content:flex-start;row-gap:4px;
+ display:flex;flex-direction:column;align-items:flex-start;justify-content:center;
+ gap:3px;min-height:44px;white-space:normal;
 }
-body.songs-view .compact-insight-summary>span:first-child{
- flex:1 1 100%;min-width:0;overflow-wrap:anywhere;
+body.songs-view .compact-insight-summary>span{
+ display:block;width:100%;min-width:0;flex:none;overflow-wrap:anywhere;
+ text-align:left;
 }
 body.songs-view .compact-insight-summary>span:last-child{
- flex:1 1 100%;min-width:0;overflow-wrap:anywhere;text-align:left;
+ font-size:10px;line-height:1.35;text-align:left;
 }
 body.songs-view .compact-insight-summary:after{margin-left:auto}
 

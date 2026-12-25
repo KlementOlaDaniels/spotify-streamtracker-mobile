@@ -647,18 +647,6 @@ header{margin:0 0 7px!important;padding:2px 0!important}
  <button class="section-button" type="button" data-section="help" aria-pressed="false"><span class="section-icon" aria-hidden="true">ⓘ</span><span class="section-label"><span>Help</span><span>&amp;</span><span>Support</span></span></button>
 </nav>
 <nav class="micro-dashboard" id="microDashboard" aria-label="Section features"></nav>
-<details class="settings appearance-settings" id="appearanceSettings" open>
- <summary>Appearance</summary>
- <div class="field" style="align-items:center">
-  <label for="themeSelect"><strong>Colour theme</strong></label>
-  <select id="themeSelect" aria-label="Colour theme" style="min-width:170px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:9px">
-   <option value="system">System follow</option>
-   <option value="dark">Dark</option>
-   <option value="light">Lite</option>
-  </select>
- </div>
- <small id="themeStatus" role="status" aria-live="polite">Theme preference is saved on this device.</small>
-</details>
 <section class="settings" id="liveTrackerPanel" style="margin:0 0 16px">
  <div class="activity-heading" style="margin:0">
   <div><div class="eyebrow">Live listening capture</div><h2 style="margin:3px 0">StreamTracker</h2><small id="trackerStatus">Connect Spotify to start capturing new recent-played records</small></div>
@@ -734,6 +722,18 @@ header{margin:0 0 7px!important;padding:2px 0!important}
  <div id="results"><div class="empty"><div class="symbol">♫</div><h3>Your listening stats start here</h3><p>Connect your Spotify account to load your personal listening statistics. Your password is never entered or stored here.</p><button class="btn primary" id="emptyConnect">Connect Spotify</button></div></div>
 </section>
 <details id="dataNoteDetails" class="data-note-details"><summary id="dataNoteSummary">About this data</summary><p id="dataNote" class="foot" style="margin-top:6px">Rankings reflect Spotify's listening-based results. They are not exact stream counts.</p></details>
+<details class="settings appearance-settings" id="appearanceSettings" open>
+ <summary>Appearance</summary>
+ <div class="field" style="align-items:center">
+  <label for="themeSelect"><strong>Colour theme</strong></label>
+  <select id="themeSelect" aria-label="Colour theme" style="min-width:170px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:9px">
+   <option value="system">System follow</option>
+   <option value="dark">Dark</option>
+   <option value="light">Lite</option>
+  </select>
+ </div>
+ <small id="themeStatus" role="status" aria-live="polite">Theme preference is saved on this device.</small>
+</details>
 <details class="settings" id="historyPanel">
  <summary>Ranking History</summary>
  <p>Review saved Spotify ranking snapshots, compare changes, and manage backups of your locally retained listening data.</p>

@@ -357,26 +357,31 @@ button:not(:disabled):active,.btn:not(:disabled):active{filter:brightness(1.08);
 body.diagnostics-view .content{background:transparent;border:0;overflow:visible}
 body.diagnostics-view #results{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
 body.diagnostics-view #results>.settings,
+body.diagnostics-view #appearanceSettings,
 body.diagnostics-view #historyPanel,
 body.diagnostics-view #localDataPanel,
 body.diagnostics-view #spotifyConnectionSettingsPanel{margin:0 0 12px;padding:14px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(145deg,#172019,#111713)}
 body.diagnostics-view #results>.settings>summary,
+body.diagnostics-view #appearanceSettings>summary,
 body.diagnostics-view #historyPanel>summary,
 body.diagnostics-view #localDataPanel>summary,
 body.diagnostics-view #spotifyConnectionSettingsPanel>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:28px;color:var(--green2);font-size:14px;list-style:none}
 body.diagnostics-view #results>.settings>summary::-webkit-details-marker,
+body.diagnostics-view #appearanceSettings>summary::-webkit-details-marker,
 body.diagnostics-view #historyPanel>summary::-webkit-details-marker,
 body.diagnostics-view #localDataPanel>summary::-webkit-details-marker,
 body.diagnostics-view #spotifyConnectionSettingsPanel>summary::-webkit-details-marker{display:none}
 body.diagnostics-view #results>.settings>summary:after,
+body.diagnostics-view #appearanceSettings>summary:after,
 body.diagnostics-view #historyPanel>summary:after,
 body.diagnostics-view #localDataPanel>summary:after,
 body.diagnostics-view #spotifyConnectionSettingsPanel>summary:after{content:'＋';color:var(--muted);font-size:16px}
 body.diagnostics-view #results>.settings[open]>summary:after,
+body.diagnostics-view #appearanceSettings[open]>summary:after,
 body.diagnostics-view #historyPanel[open]>summary:after,
 body.diagnostics-view #localDataPanel[open]>summary:after,
 body.diagnostics-view #spotifyConnectionSettingsPanel[open]>summary:after{content:'−'}
-@media(max-width:520px){body.diagnostics-view #results>.settings,body.diagnostics-view #historyPanel,body.diagnostics-view #localDataPanel,body.diagnostics-view #spotifyConnectionSettingsPanel{padding:12px;margin-bottom:9px}}
+@media(max-width:520px){body.diagnostics-view #results>.settings,body.diagnostics-view #appearanceSettings,body.diagnostics-view #historyPanel,body.diagnostics-view #localDataPanel,body.diagnostics-view #spotifyConnectionSettingsPanel{padding:12px;margin-bottom:9px}}
 
 /* R14.96.78: Six Help Centre shortcuts arranged in two rows of three. */
 .micro-dashboard{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:7px}
@@ -722,7 +727,7 @@ header{margin:0 0 7px!important;padding:2px 0!important}
  <div id="results"><div class="empty"><div class="symbol">♫</div><h3>Your listening stats start here</h3><p>Connect your Spotify account to load your personal listening statistics. Your password is never entered or stored here.</p><button class="btn primary" id="emptyConnect">Connect Spotify</button></div></div>
 </section>
 <details id="dataNoteDetails" class="data-note-details"><summary id="dataNoteSummary">About this data</summary><p id="dataNote" class="foot" style="margin-top:6px">Rankings reflect Spotify's listening-based results. They are not exact stream counts.</p></details>
-<details class="settings appearance-settings" id="appearanceSettings" open>
+<details class="settings appearance-settings" id="appearanceSettings">
  <summary>Appearance</summary>
  <div class="field" style="align-items:center">
   <label for="themeSelect"><strong>Colour theme</strong></label>
@@ -5736,7 +5741,7 @@ function render(){
  document.querySelectorAll('.overview,.activity-panel').forEach(el=>el.style.display=compactOnly?'none':(activeSection==='statsTechnical'&&!technical?'':'none')); const songsSummaryPanel=$('songsStatsSummaryPanel');if(songsSummaryPanel){songsSummaryPanel.style.display=activeSection==='statsTechnical'&&recent?'':'none';if(!(activeSection==='statsTechnical'&&recent))songsSummaryPanel.open=false;}
  $('liveTrackerPanel').style.display=technical&&activeTechnicalWorkspace==='live'?'':'none';
  $('nowPlayingPanel').style.display=technical&&activeTechnicalWorkspace==='now'?'':'none';
- ['historyPanel','localDataPanel','spotifyConnectionSettingsPanel'].forEach(id=>{const panel=$(id);if(panel)panel.style.display=technical&&activeTechnicalWorkspace==='diagnostics'?'':'none'});
+ ['appearanceSettings','historyPanel','localDataPanel','spotifyConnectionSettingsPanel'].forEach(id=>{const panel=$(id);if(panel)panel.style.display=technical&&activeTechnicalWorkspace==='diagnostics'?'':'none'});
  renderOverview();
  $('ranges').style.display=recent||rotation||help||technical||playlists?'none':'flex';$('recentWindows').style.display=activeSection==='statsTechnical'&&recent?'flex':'none';
  $('listSearch').style.display=(rotation||help||technical||playlists)?'none':'';

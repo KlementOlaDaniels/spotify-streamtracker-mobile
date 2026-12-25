@@ -659,6 +659,27 @@ body.songs-view .compact-insight-summary>span:last-child{
 }
 body.songs-view .compact-insight-summary:after{margin-left:auto}
 
+
+/* Lite-theme readability for Songs Stats summary and time-range controls. */
+:root[data-theme="light"] body .songs-stats-summary-panel{
+ background:#fff!important;color:#000!important;border-color:#cbd5cd!important;
+}
+:root[data-theme="light"] body .songs-stats-summary-panel .compact-insight-summary,
+:root[data-theme="light"] body .songs-stats-summary-panel .compact-insight-summary span{
+ color:#000!important;-webkit-text-fill-color:#000!important;
+}
+:root[data-theme="light"] body #recentWindows{
+ background:#e8eee9!important;border-color:#cbd5cd!important;
+}
+:root[data-theme="light"] body #recentWindows .range{
+ background:#edf2ee!important;color:#000!important;-webkit-text-fill-color:#000!important;
+ border-color:#cbd5cd!important;
+}
+:root[data-theme="light"] body #recentWindows .range[aria-pressed="true"]{
+ background:#dcefe2!important;color:#000!important;-webkit-text-fill-color:#000!important;
+ border-color:#087b35!important;
+}
+
 </style>
 </head>
 <body>

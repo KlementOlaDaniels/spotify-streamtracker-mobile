@@ -629,6 +629,34 @@ header{margin:0 0 7px!important;padding:2px 0!important}
 :root[data-theme="light"] body :is(.distribution-track,.rotation-meter-track,.bar-track){background:#dfe7e1!important}
 .appearance-settings{margin:0 0 14px!important}
 .appearance-settings .field{justify-content:space-between;align-items:center}
+
+/* Android Lite-theme follow-up: keep the compact navigation controls readable. */
+:root[data-theme="light"] body .micro-dashboard{
+ background:#fff!important;color:#000!important;border-color:#cbd5cd!important;
+}
+:root[data-theme="light"] body .micro-dashboard .micro-group button{
+ background:#f1f5f1!important;color:#000!important;-webkit-text-fill-color:#000!important;
+ border-color:#aebbb1!important;box-shadow:none!important;
+}
+:root[data-theme="light"] body .micro-dashboard .micro-group button.active{
+ background:#dcefe2!important;color:#000!important;-webkit-text-fill-color:#000!important;
+ border-color:#087b35!important;box-shadow:inset 0 -2px 0 #087b35!important;
+}
+:root[data-theme="light"] body .micro-dashboard .micro-icon{
+ color:#075c2b!important;-webkit-text-fill-color:#075c2b!important;
+}
+/* Keep the two pieces of the compact insight heading on separate readable lines. */
+body.songs-view .compact-insight-summary{
+ flex-wrap:wrap;justify-content:flex-start;row-gap:4px;
+}
+body.songs-view .compact-insight-summary>span:first-child{
+ flex:1 1 100%;min-width:0;overflow-wrap:anywhere;
+}
+body.songs-view .compact-insight-summary>span:last-child{
+ flex:1 1 100%;min-width:0;overflow-wrap:anywhere;text-align:left;
+}
+body.songs-view .compact-insight-summary:after{margin-left:auto}
+
 </style>
 </head>
 <body>

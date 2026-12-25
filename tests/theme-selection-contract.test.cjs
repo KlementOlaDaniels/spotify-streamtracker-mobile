@@ -99,5 +99,7 @@ test('Appearance is inside the Stats & Technical diagnostics settings, not the D
   const localData = html.indexOf('id="localDataPanel"');
   const history = html.indexOf('id="historyPanel"');
   const dashboard = html.indexOf('id="sectionDashboard"');
-  assert.ok(dashboard >= 0 && localData > dashboard && appearance > localData && history > appearance);
+  const advancedConnection = html.indexOf('id="spotifyConnectionSettingsPanel"');
+  assert.ok(dashboard >= 0 && localData > dashboard && history > localData);
+  assert.ok(appearance > history && appearance < advancedConnection);
 });

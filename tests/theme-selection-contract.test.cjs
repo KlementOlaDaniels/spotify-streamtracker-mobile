@@ -93,3 +93,11 @@ test('appearance controller does not add or alter Spotify connection controls', 
   assert.equal((html.match(/id="themeSelect"/g) || []).length, 1);
   assert.match(html, /id="sst-theme-controller"/);
 });
+
+test('Appearance is inside the Stats & Technical diagnostics settings, not the Dashboard', () => {
+  const appearance = html.indexOf('id="appearanceSettings"');
+  const localData = html.indexOf('id="localDataPanel"');
+  const history = html.indexOf('id="historyPanel"');
+  const dashboard = html.indexOf('id="sectionDashboard"');
+  assert.ok(dashboard >= 0 && localData > dashboard && appearance > localData && history > appearance);
+});
